@@ -11,3 +11,5 @@ concat.txt
 video_silent.mp4
 c*.mp4
 capitoline_bread_final.mp4
+__pycache__/
+*.pyc

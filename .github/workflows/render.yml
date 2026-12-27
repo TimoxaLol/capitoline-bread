@@ -28,17 +28,7 @@ jobs:
       - name: Render 23 QA frames across all shots
         run: node preview.mjs > preview/audit.log 2>&1
       - name: Luminance check
-        run: |
-          python3 -c "
-from PIL import Image
-import glob, numpy as np
-bad=[]
-for f in sorted(glob.glob('preview/f*.png')):
-    a=np.asarray(Image.open(f).convert('RGB')).astype(float)[:1500]
-    m,s=a.mean(),a.std()
-    if m<8 or s<12: bad.append((f,round(m,1),round(s,1)))
-print('BLACK/DULL:',bad); assert not bad
-"
+        run: python3 qa_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
