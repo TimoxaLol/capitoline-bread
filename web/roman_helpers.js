@@ -1,14 +1,25 @@
-// Geometry helpers for «Хлеб Капитолия».
+// Geometry helpers for «Хлеб Капитолия» — all utility wood/cloth/metal now use
+// the detailed 2048px PBR maps from roman_materials.js (no flat untextured planks).
 import * as THREE from './lib/three.module.js';
-// Slim untextured utility materials (wood, iron, canvas) — no extra GPU textures.
+import { RM } from './roman_materials.js';
+
 export const MB = {
-  wood: new THREE.MeshStandardMaterial({ color: '#8a6845', roughness: 0.82 }),
-  woodDark: new THREE.MeshStandardMaterial({ color: '#5b4229', roughness: 0.86 }),
-  iron: new THREE.MeshStandardMaterial({ color: '#4a4642', roughness: 0.55, metalness: 0.55 }),
-  canvas: new THREE.MeshStandardMaterial({ color: '#c9b494', roughness: 0.94 }),
+  wood: RM.wood,
+  woodDark: RM.woodDark,
+  iron: RM.iron,
+  canvas: RM.canvas,
+  bronze: RM.bronze,
+  stone: RM.stone,
+  stoneDark: RM.stoneDark,
   grass: new THREE.MeshStandardMaterial({ color: '#5d6a49', roughness: 0.98 }),
   red: new THREE.MeshStandardMaterial({ color: '#b23a34', roughness: 0.65 }),
+  darkVoid: new THREE.MeshStandardMaterial({ color: '#17120f', roughness: 1.0 }),
+  rope: new THREE.MeshStandardMaterial({ color: '#b49a68', roughness: 0.98 }),
+  ash: new THREE.MeshStandardMaterial({ color: '#3b3632', roughness: 1.0 }),
+  charcoal: new THREE.MeshStandardMaterial({ color: '#211b18', roughness: 0.98 }),
+  leather: new THREE.MeshStandardMaterial({ color: '#5c3a24', roughness: 0.86 }),
 };
+
 export const grp = (...ch) => { const g = new THREE.Group(); ch.forEach(c => c && g.add(c)); return g; };
 export const place = (o, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
   o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o;
@@ -50,3 +61,31 @@ export const cone = (r, h, s = 24, m = MB.iron, open = false) => {
   const o = new THREE.Mesh(new THREE.ConeGeometry(r, h, s, 1, open), m);
   o.castShadow = true; o.receiveShadow = true; return o;
 };
+// Lathe from [radius, y] profile pairs.
+export const lathe = (pts, seg = 28, m = RM.terra) => {
+  const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg), m);
+  o.castShadow = true; o.receiveShadow = true; return o;
+};
+// Staggered flagstone / ashlar slab paving with real mortar gaps and height jitter.
+export function flagstones(w, d, seed = 5, slab = 0.78, m = RM.stoneStep) {
+  const g = grp(), r = rngLocal(seed);
+  const rows = Math.ceil(d / slab);
+  for (let row = 0; row < rows; row++) {
+    const z = -d / 2 + (row + 0.5) * (d / rows);
+    const off = (row % 2) * slab * 0.5;
+    const count = Math.ceil(w / slab) + 1;
+    for (let col = -1; col < count; col++) {
+      const sw = slab * (0.78 + r() * 0.38), sd = (d / rows) * (0.80 + r() * 0.16);
+      const x = -w / 2 + (col + 0.5) * slab + off;
+      if (x - sw / 2 > w / 2 || x + sw / 2 < -w / 2) continue;
+      const s = box(Math.min(sw, w / 2 - x + sw / 2), 0.055 + r() * 0.025, sd,
+        r() > 0.72 ? RM.stone : m, 0.012);
+      place(s, x, 0.005 + r() * 0.012, z, 0, (r() - 0.5) * 0.03, 0);
+      g.add(s);
+    }
+  }
+  // solid subfloor so no gap ever shows through to the void
+  g.add(place(box(w + 0.06, 0.12, d + 0.06, RM.stoneDark), 0, -0.06, 0));
+  return g;
+}
+const rngLocal = (seed) => { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };

@@ -31,6 +31,8 @@ jobs:
           node preview.mjs > preview/audit.log 2>&1
       - name: Luminance check
         run: python3 qa_check.py
+      - name: Word-synced caption check
+        run: python3 caption_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

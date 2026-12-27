@@ -1,29 +1,32 @@
-// High-detail PBR + environment helpers for «Хлеб Капитолия» (1024px master textures).
-// Every surface has colour + micro-relief (normal/roughness), realistic roughness/metalness,
-// and receives soft IBL from a painted equirectangular environment. Deterministic seeds only.
+// High-detail PBR + environment helpers for «Хлеб Капитолия» (2048px hero textures).
+// Real albedo + geometric height -> Sobel tangent-space normal + cavity-aware roughness,
+// physically-based metalness, and exact 9-band SH ambient irradiance (27 coefficients).
+// Every texture is deterministic; no runtime randomness, no external image assets.
 import * as THREE from './lib/three.module.js';
 
 export const rng = (seed) => { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
-// 1024px master textures; all painter routines draw in a 512-unit logical space and scale up.
-export const cv = (w = 1024, h = 1024) => {
+// Painter routines draw in a 512-unit logical space, scaled up to 1024 or 2048.
+export const cv = (w = 2048, h = 2048) => {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.scale(w / 512, h / 512);
   return [c, g];
 };
+const rawCv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const tex = (c, rx = 1, ry = 1, srgb = true) => {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8; return t;
+  t.anisotropy = 16;
+  return t;
 };
-// Height field from the albedo luminance + deterministic micro-grain.
+// Feature-derived height field: albedo luminance + micro-grain + explicit micro-relief.
 const grey = (canvas, seed, strength = 0.5) => {
   const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
   const g = c.getContext('2d'); g.drawImage(canvas, 0, 0);
   const d = g.getImageData(0, 0, c.width, c.height), a = d.data, r = rng(seed);
   for (let i = 0; i < a.length; i += 4) {
-    const v = Math.max(0, Math.min(255, a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11 + (r() - 0.5) * 110 * strength));
+    const v = Math.max(0, Math.min(255, a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11 + (r() - 0.5) * 100 * strength));
     a[i] = a[i + 1] = a[i + 2] = v;
   }
   g.putImageData(d, 0, 0);
@@ -59,19 +62,29 @@ const roughFrom = (heightCanvas, seed, floor = 0.62, span = 0.36) => {
   const g = c.getContext('2d'); const out = g.createImageData(w, h), dst = out.data, r = rng(seed);
   for (let i = 0; i < src.length; i += 4) {
     const lum = src[i] / 255;
-    const v = Math.max(0, Math.min(1, floor + (1 - lum) * span + (r() - 0.5) * 0.12)) * 255;
+    const v = Math.max(0, Math.min(1, floor + (1 - lum) * span + (r() - 0.5) * 0.10)) * 255;
     dst[i] = dst[i + 1] = dst[i + 2] = v; dst[i + 3] = 255;
   }
   g.putImageData(out, 0, 0);
   return c;
 };
-const rawCv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-export const pair = (canvas, seed, strength = 0.5, rx = 1, ry = 1, rough = 0.85) => {
-  const h = grey(canvas, seed + 991, strength);
+// Returns full PBR map triple. albedo and explicit height can be separate canvases
+// so recesses (mortar joints, plank gaps, bread scoring) get true depth, not just tint.
+export const pair = (canvas, seed, strength = 0.5, rx = 1, ry = 1, rough = 0.85,
+                     extraHeight = null, size = 1024) => {
+  const h = extraHeight || grey(canvas, seed + 991, strength);
+  const nSize = Math.min(size, 1024);
+  // downscale height before Sobel when >1024 to keep startup fast, still crisp at 1080p
+  let hSrc = h;
+  if (h.width > nSize) {
+    const [hc, hg] = rawCv(nSize, nSize);
+    hg.drawImage(h, 0, 0, nSize, nSize);
+    hSrc = hc;
+  }
   return {
     map: tex(canvas, rx, ry, true),
-    normalMap: tex(normalFrom(h, 1.5 + strength * 1.4), rx, ry, false),
-    roughnessMap: tex(roughFrom(h, seed + 4271, Math.max(0.08, rough - 0.16), 0.30), rx, ry, false),
+    normalMap: tex(normalFrom(hSrc, 1.6 + strength * 1.6), rx, ry, false),
+    roughnessMap: tex(roughFrom(hSrc, seed + 4271, Math.max(0.08, rough - 0.16), 0.30), rx, ry, false),
   };
 };
 
@@ -117,9 +130,7 @@ export function makeEnvironment(mode = 'night') {
       }
     }
   }
-  // Three.js shGetIrradianceAt applies the cosine-convolution kernel (π, 2π/3, π/4)
-  // itself, so LightProbe coefficients are the raw SH projection ∫L(ω)Y_n(ω)dω.
-  // sunI scales the painted sky to Blender-like soft indirect illumination.
+  // shGetIrradianceAt applies the cosine-convolution kernel itself; coefficients are raw SH.
   const co = sh.coefficients, boost = sunI * 8.0;
   for (let n = 0; n < 9; n++) {
     co[n].set(acc[n * 3] * boost, acc[n * 3 + 1] * boost, acc[n * 3 + 2] * boost);
@@ -128,7 +139,7 @@ export function makeEnvironment(mode = 'night') {
 }
 
 // Painted equirectangular sky for the background (crisp gradient + sun disc + clean
-// cirrus streaks; no fog, no bloom, no blur). Sets scene.background directly.
+// cirrus streaks; no fog, no bloom, no blur).
 export function makeSky(mode = 'dusk') {
   const palettes = {
     dusk:  ['#263a5c', '#6c657b', '#e2a474', '#f4cb96', '#8f7158', '#ffe4b0'],
@@ -145,14 +156,12 @@ export function makeSky(mode = 'dusk') {
   gr.addColorStop(0.54, ground);
   gr.addColorStop(1.00, '#3a3028');
   g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
-  // Sun disc + tight warm corona (clean hard-edged disc, no atmospheric haze).
   const sx = 690, sy = 224;
   const halo = g.createRadialGradient(sx, sy, 12, sx, sy, 120);
   halo.addColorStop(0, sun); halo.addColorStop(0.22, 'rgba(255,225,175,0.45)');
   halo.addColorStop(1, 'rgba(255,225,175,0)');
   g.fillStyle = halo; g.beginPath(); g.arc(sx, sy, 120, 0, 7); g.fill();
   g.fillStyle = sun; g.beginPath(); g.arc(sx, sy, 22, 0, 7); g.fill();
-  // Clean, crisp cloud bands (flat fills, no blur)
   for (let i = 0; i < 26; i++) {
     const x = r() * 1024, y = 90 + r() * 150, w = 50 + r() * 160, h = 3 + r() * 8;
     g.fillStyle = `rgba(255,240,220,${0.05 + r() * 0.10})`;

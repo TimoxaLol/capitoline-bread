@@ -10,7 +10,8 @@ import {
   MB, grp, place, box, cyl, sph, cone,
 } from './roman_helpers.js';
 import {
-  mkGround, mkFortWall, mkTorch, mkTower, mkLoaf, mkAmphora, mkTable, mkShelf,
+  mkGround, mkFlagstoneFloor, mkFortWall, mkTorch, mkTower, mkLoaf, mkBrokenLoaf,
+  mkCrumbScatter, mkAmphora, mkSack, mkBasket, mkCrate, mkTable, mkShelf,
   mkGranaryRoom, mkTent, mkCampFire, mkRam, mkShield, mkSpear, mkBanner, mkDistantRome,
 } from './roman_assets.js';
 import { drawCast, blinkAt } from './toon.js';
@@ -94,15 +95,17 @@ function amphoraOn(x, y, z, s = 1, wine = false) { return place(mkAmphora(s, win
 function buildWallTop() {
   const g = grp();
   // solid walkway + descending outer wall face + rear wall (camera always inside)
-  g.add(place(box(12, 0.30, 4.5, RM.stoneStep), 0, -0.15, 0.65));
+  g.add(place(box(12, 0.30, 4.5, RM.stoneDark), 0, -0.15, 0.65));
+  g.add(place(mkFlagstoneFloor(11.6, 4.2, 71, 0.72), 0, 0.01, 0.65));
   g.add(place(box(12, 3.6, 0.85, RM.stoneDark), 0, -1.80, -1.65));
   g.add(place(box(12, 3.4, 0.45, RM.stone), 0, 1.70, 3.15));
-  // front parapet (z=-1.55) with merlons and cornice
-  g.add(place(box(12, 1.15, 0.62, RM.stone), 0, 0.575, -1.48));
-  g.add(place(box(12.1, 0.12, 0.74, RM.marble), 0, 1.18, -1.48));
+  // front parapet (z=-1.55) with beveled merlons, capstones & marble cornice
+  g.add(place(box(12, 1.15, 0.62, RM.stone, 0.015), 0, 0.575, -1.48));
+  g.add(place(box(12.1, 0.12, 0.74, RM.marble, 0.012), 0, 1.18, -1.48));
   for (let x = -5.2; x <= 5.2; x += 1.3) {
     g.add(place(box(0.80, 0.62, 0.64, RM.stone, 0.02), x, 1.54, -1.48));
-    g.add(place(box(0.90, 0.10, 0.72, RM.stoneStep), x, 1.90, -1.48));
+    g.add(place(box(0.90, 0.10, 0.72, RM.stoneStep, 0.012), x, 1.90, -1.48));
+    g.add(place(box(0.08, 0.34, 0.04, MB.darkVoid), x, 1.52, -1.81));
   }
   g.add(place(mkTower(1.15, 5.4), -5.4, -0.15, -1.65));
   g.add(place(mkTower(1.15, 5.4),  5.4, -0.15, -1.65));
@@ -110,13 +113,16 @@ function buildWallTop() {
   g.add(place(mkBanner('X', RM.bannerRed), 3.5, 0, 0.15, 0, -0.18, 0));
   g.add(place(mkTorch(), -2.2, 1.7, -1.10, -0.25, 0, 0));
   g.add(place(mkTorch(),  2.2, 1.7, -1.10, -0.25, 0, 0));
-  // bread crate on left, wine amphorae on right — clear of actors in the centre
-  g.add(place(box(1.05, 0.48, 0.68, MB.wood, 0.02), -2.55, 0.24, 0.75));
-  g.add(loafOn(-2.80, 0.48, 0.62, 0.95, 0.3));
-  g.add(loafOn(-2.35, 0.48, 0.86, 0.95, -0.5));
-  g.add(loafOn(-2.60, 0.71, 0.74, 0.90, 0.9));
-  g.add(amphoraOn(2.45, 0, 0.85, 1.05, true));
-  g.add(amphoraOn(3.05, 0, 0.55, 0.90, true));
+  // bread crates, basket, wine amphorae & grain sacks — flanks only, centre clear
+  g.add(place(mkCrate(1.05, true), -2.55, 0.02, 0.82, 0, 0.18, 0));
+  g.add(place(mkBasket(0.95, true), -3.65, 0.02, 0.35, 0, -0.4, 0));
+  g.add(place(mkSack(0.92), -3.55, 0.02, 1.15, 0, 0.5, 0));
+  g.add(amphoraOn(2.45, 0.02, 0.85, 1.05, true));
+  g.add(amphoraOn(3.15, 0.02, 0.50, 0.90, true));
+  g.add(place(mkSack(0.85), 3.65, 0.02, 1.10, 0, -0.4, 0));
+  g.add(place(mkShield('X'), -1.95, 0.85, -1.12, -0.1, 0.18, 0));
+  g.add(place(mkShield('V'),  1.95, 0.85, -1.12, -0.1, -0.18, 0));
+  g.add(place(mkCrumbScatter(1.0, 12, 18), -0.3, 0.055, 0.35));
   // lower ground with distant Gaul camp beyond the wall
   g.add(place(mkGround(34, 30, 3), 0, -3.55, -13.0));
   g.add(place(mkTent('#c4ab86', 2.6, 2.0, 2.4), -3.8, -3.55, -9.2, 0, 0.3, 0));
@@ -141,37 +147,50 @@ function buildRampartWide() {
   g.add(place(mkTent('#c9b494', 2.2, 1.8, 2.1), -5.6, 0, 7.2, 0, 0.1, 0));
   g.add(place(mkCampFire(), -4.4, 0, 3.8));
   g.add(place(mkRam(), 5.2, 0, 5.6, 0, 0.35, 0));
-  // bread loaves lying on the ground near the wall (physics: grounded)
+  g.add(place(mkCrate(0.9, true), -4.8, 0.02, 5.2, 0, 0.4, 0));
+  g.add(place(mkBasket(0.9, true), 4.1, 0.02, 2.2, 0, -0.2, 0));
+  g.add(place(mkSack(0.95), -3.6, 0.02, 5.8, 0, 0.7, 0));
+  // bread loaves lying on the ground near the wall (grounded with crumbs)
   const loaves = [[-3.9, -3.0, 0.4], [-1.8, -2.8, -0.6], [0.9, -3.2, 1.1], [2.7, -2.9, -0.3], [4.4, -3.1, 0.7]];
-  for (const [x, z, ry] of loaves) g.add(loafOn(x, 0.03, z, 1.0, ry));
-  g.add(place(mkShield(), -6.2, 0.36, 1.4, 0.08, 0.3, 0));
+  for (const [x, z, ry] of loaves) {
+    g.add(loafOn(x, 0.03, z, 1.0, ry));
+    g.add(place(mkCrumbScatter(0.8, Math.round(x * 37 + z * 19), 9), x, 0.045, z));
+  }
+  g.add(place(mkBrokenLoaf(1.0), 3.3, 0.145, -3.7, 0, 0.8, 0));
+  g.add(place(mkShield('X'), -6.2, 0.36, 1.4, 0.08, 0.3, 0));
   g.add(place(mkSpear(2.3), -6.5, 0, 1.8, 0, 0, 0.08));
+  g.add(place(mkSpear(2.1), 6.0, 0, 1.2, 0, 0, -0.10));
   return g;
 }
 
 function buildGranary() {
   const g = mkGranaryRoom(7.6, 6.4, 3.5);
-  g.add(place(mkShelf(2.5, 2.2, 0.48), -2.25, 0, -2.85));
-  g.add(place(mkShelf(2.5, 2.2, 0.48),  2.25, 0, -2.85));
-  // nearly empty shelves: a few clay amphorae & sacks, lots of bare wood
+  g.add(place(mkShelf(2.5, 2.2, 0.48), -2.25, 0.02, -2.85));
+  g.add(place(mkShelf(2.5, 2.2, 0.48),  2.25, 0.02, -2.85));
+  // sparse shelf stock: amphorae, sacks, a basket — the stores are nearly gone
   const items = [
-    [-3.1, 0.22, -2.85, 0.85], [-2.2, 0.22, -2.85, 0.80],
-    [1.55, 0.22, -2.85, 0.85], [2.90, 0.86, -2.85, 0.75],
+    [-3.1, 0.24, -2.85, 0.85], [-2.2, 0.24, -2.85, 0.80],
+    [1.55, 0.24, -2.85, 0.85], [2.90, 0.88, -2.85, 0.75],
   ];
   for (const [x, y, z, s] of items) g.add(amphoraOn(x, y, z, s));
-  for (const [x, z] of [[-1.6, -2.85], [2.0, -2.85], [-3.2, 1.8]]) {
-    const sack = sph(0.34, 12, 8, RM.canvas);
-    sack.scale.set(1.25, 0.55, 0.85);
-    g.add(place(sack, x, 0.19, z));
-  }
-  // central oak table with last loaves & bronze goblet (behind actors' zone)
-  g.add(place(mkTable(1.9, 0.88, 0.78), 0, 0, -2.00));
-  g.add(loafOn(-0.40, 0.78, -2.02, 1.0, 0.3));
-  g.add(loafOn(0.32, 0.78, -1.92, 0.95, -0.8));
-  g.add(place(cyl(0.045, 0.035, 0.14, 10, RM.bronze), 0.70, 0.85, -2.10));
-  // empty grain bins along right wall
-  g.add(place(box(1.5, 0.55, 0.75, MB.woodDark, 0.02), 3.05, 0.275, 0.90));
-  g.add(place(box(1.4, 0.06, 0.65, RM.canvas), 3.05, 0.58, 0.90));
+  g.add(place(mkSack(0.72), -1.55, 0.90, -2.85, 0, 0.3, 0));
+  g.add(place(mkSack(0.85), -3.2, 0.02, 1.65, 0, 0.4, 0));
+  g.add(place(mkSack(0.80), -2.35, 0.02, 2.05, 0, -0.3, 0));
+  g.add(place(mkBasket(0.82, false), 2.95, 0.90, -2.85));
+  // central oak table with the last loaves, broken half & bronze goblet
+  g.add(place(mkTable(1.9, 0.88, 0.78), 0, 0.02, -2.00));
+  g.add(loafOn(-0.40, 0.80, -2.02, 1.0, 0.3));
+  g.add(loafOn(0.32, 0.80, -1.92, 0.95, -0.8));
+  g.add(place(mkBrokenLoaf(0.95), -0.02, 0.93, -1.88, 0, 0.5, 0));
+  g.add(place(cyl(0.045, 0.035, 0.14, 12, RM.bronze), 0.70, 0.87, -2.10));
+  g.add(place(mkCrumbScatter(0.7, 33, 12), 0.0, 0.065, -1.98));
+  // empty grain bins, measuring balance & stacked crates along right wall
+  g.add(place(box(1.5, 0.55, 0.75, MB.woodDark, 0.02), 3.05, 0.29, 0.90));
+  for (let k = 0; k < 4; k++) g.add(place(box(1.4, 0.035, 0.14, MB.wood, 0.005), 3.05, 0.59, 0.62 + k * 0.18));
+  g.add(place(mkCrate(0.85, false), 3.0, 0.02, -0.55, 0, -0.2, 0));
+  g.add(place(cyl(0.025, 0.025, 1.05, 8, RM.iron), -3.35, 0.55, -0.4));
+  g.add(place(box(0.72, 0.03, 0.03, RM.iron), -3.35, 1.06, -0.4));
+  for (const sx of [-1, 1]) g.add(pipe([[0, 1.04, 0], [0, 0.78, 0]], 0.006, MB.rope, 4).translateX(-3.35 + sx * 0.34));
   return g;
 }
 
@@ -185,14 +204,22 @@ function buildCamp() {
   g.add(place(mkCampFire(), -3.8, 0, -1.6));
   g.add(place(mkTent('#c7ae89', 2.8, 2.1, 2.5), -5.0, 0, -3.8, 0, 0.25, 0));
   g.add(place(mkTent('#b9a27f', 2.6, 2.0, 2.4), 4.8, 0, -3.9, 0, -0.3, 0));
+  g.add(place(mkTent('#c9b494', 2.0, 1.6, 1.9), 6.8, 0, -5.6, 0, -0.5, 0));
   g.add(place(mkRam(), 6.2, 0, 2.4, 0, -0.5, 0));
-  g.add(place(mkShield(), -3.2, 0.36, 0.6, 0.06, 0.4, 0));
+  g.add(place(mkCrate(1.0, true), -5.8, 0.02, -0.8, 0, 0.3, 0));
+  g.add(place(mkBasket(0.95, true), 4.0, 0.02, -1.7, 0, -0.4, 0));
+  g.add(place(mkSack(0.9), -5.2, 0.02, -5.8, 0, 0.2, 0));
+  g.add(place(mkShield('V'), -3.2, 0.36, 0.6, 0.06, 0.4, 0));
   g.add(place(mkSpear(2.3), -3.6, 0, 0.9, 0, 0, -0.08));
   g.add(place(mkSpear(2.2), 3.3, 0, 0.4, 0, 0, 0.06));
-  // fresh loaves lying by the camp fire / at warriors' feet
+  g.add(place(mkSpear(2.0), -2.8, 0, 1.7, 0, 0, 0.12));
+  // fresh loaves lying by the camp fire / at warriors' feet, with real crumbs
   for (const [x, z, s, ry] of [[-1.5, -2.6, 1.0, 0.4], [0.8, -2.8, 1.0, -0.6],
-    [1.9, -4.2, 0.95, 1.2], [-0.4, -4.6, 1.0, -0.2], [2.8, -5.0, 0.95, 0.7]])
+    [1.9, -4.2, 0.95, 1.2], [-0.4, -4.6, 1.0, -0.2], [2.8, -5.0, 0.95, 0.7]]) {
     g.add(loafOn(x, 0.03, z, s, ry));
+    g.add(place(mkCrumbScatter(0.85, Math.round(x * 41 + z * 23), 11), x, 0.045, z));
+  }
+  g.add(place(mkBrokenLoaf(1.0), -2.2, 0.145, -2.2, 0, -0.7, 0));
   return g;
 }
 
@@ -206,12 +233,14 @@ function buildGate() {
   g.add(place(mkBanner('X', RM.bannerRed), 2.6, 0, -3.8, 0, -0.15, 0));
   g.add(place(mkTorch(), -1.7, 2.4, -3.85, -0.2, 0, 0));
   g.add(place(mkTorch(),  1.7, 2.4, -3.85, -0.2, 0, 0));
-  // stone approach slabs leading up to the gate (solid, grounded)
-  for (let i = 0; i < 4; i++)
-    g.add(place(box(3.4 + i * 0.4, 0.10, 0.9, RM.stoneStep, 0.015), 0, 0.05, -3.5 + i * 0.9));
-  // the last single loaf lying against the wall
+  // stone approach paving leading up to the gate (solid, grounded)
+  g.add(place(mkFlagstoneFloor(4.2, 4.2, 91, 0.68), 0, 0.01, -1.4));
+  // the last single loaf lying against the wall + scattered crumbs
   g.add(loafOn(0.75, 0.03, -1.6, 1.05, 0.35));
+  g.add(place(mkCrumbScatter(0.9, 77, 15), 0.75, 0.055, -1.6));
+  g.add(place(mkBrokenLoaf(0.9), -0.85, 0.145, -2.15, 0, 0.6, 0));
   g.add(place(amphoraOn(-3.5, 0, -2.2, 0.95), -3.5, 0, -2.2));
+  g.add(place(mkSack(0.9), 3.2, 0.02, -2.3, 0, -0.3, 0));
   return g;
 }
 
@@ -367,41 +396,155 @@ function placeActors(shot, sec, f, camPos) {
   }
 }
 
-// ---------- physical bread throw animation (parabola, grounded landing) ----------
-// Each throw: [set, tLaunch, from[x,y,z], to[x,y,z], flightSec]
+// ---------- deterministic rigid-body bread physics (flight, bounce, roll, impact FX) ----------
+// Each throw: [set, tLaunch, launch[x,y,z], firstImpact[x,y,z], flightSec, spinSeed]
+// Analytic closed-form solution → identical on every frame/render machine, no integration drift.
+const GRAV = 9.81;
 const THROWS = [
-  ['wallTop', 1.95, [-0.75, 1.35, -1.35], [-1.2, -3.40, -7.2], 1.25],
-  ['wallTop', 3.05, [ 0.75, 1.35, -1.35], [ 1.1, -3.40, -7.8], 1.30],
-  ['wallTop', 22.35, [-0.75, 1.35, -1.35], [-1.4, -3.40, -6.9], 1.20],
-  ['wallTop', 23.70, [ 0.75, 1.35, -1.35], [ 0.9, -3.40, -7.4], 1.20],
-  ['wallTop', 25.10, [-0.75, 1.35, -1.35], [-0.2, -3.40, -7.0], 1.25],
-  ['camp', 37.80, [0.0, 4.60, -7.0], [ 0.9, 0.15, -3.0], 1.15],
-  ['camp', 39.60, [0.0, 4.60, -7.0], [-1.4, 0.15, -2.7], 1.15],
-  ['camp', 41.20, [0.0, 4.60, -7.0], [ 2.2, 0.15, -4.0], 1.20],
+  ['wallTop', 1.95, [-0.75, 1.35, -1.35], [-1.20, -3.40, -7.20], 1.25, 1],
+  ['wallTop', 3.05, [ 0.75, 1.35, -1.35], [ 1.10, -3.40, -7.80], 1.30, 2],
+  ['wallTop', 22.35, [-0.75, 1.35, -1.35], [-1.40, -3.40, -6.90], 1.20, 3],
+  ['wallTop', 23.70, [ 0.75, 1.35, -1.35], [ 0.90, -3.40, -7.40], 1.20, 4],
+  ['wallTop', 25.10, [-0.75, 1.35, -1.35], [-0.20, -3.40, -7.00], 1.25, 5],
+  ['wallTop', 26.10, [ 0.75, 1.35, -1.35], [ 1.55, -3.40, -7.60], 1.22, 6],
+  ['camp', 37.80, [0.0, 4.60, -7.0], [ 0.90, 0.15, -3.00], 1.15, 7],
+  ['camp', 39.60, [0.0, 4.60, -7.0], [-1.40, 0.15, -2.70], 1.15, 8],
+  ['camp', 41.20, [0.0, 4.60, -7.0], [ 2.20, 0.15, -4.00], 1.20, 9],
+  ['camp', 43.55, [0.0, 4.60, -7.0], [-0.60, 0.15, -3.60], 1.18, 10],
 ];
+const DUST_MAT = new THREE.MeshBasicMaterial({ color: '#c8ab7e', transparent: true, opacity: 0.42, depthWrite: false });
 const flying = {};
+const m4tmp = new THREE.Matrix4(), qtmp = new THREE.Quaternion(), etmp = new THREE.Euler(), sctmp = new THREE.Vector3();
+const vptmp = new THREE.Vector3();
+function setInstance(im, i, p, rot, s) {
+  etmp.set(rot[0], rot[1], rot[2]); qtmp.setFromEuler(etmp);
+  sctmp.set(s[0], s[1], s[2]);
+  m4tmp.compose(vptmp.set(p[0], p[1], p[2]), qtmp, sctmp);
+  im.setMatrixAt(i, m4tmp);
+}
+function makeImpactFX(parent, seed) {
+  const r = rng(seed);
+  const dust = new THREE.InstancedMesh(ICO, DUST_MAT.clone(), 9);
+  const crumbs = new THREE.InstancedMesh(D6, RM.crumb, 14);
+  dust.visible = false; crumbs.visible = false;
+  dust.userData.isProp = true; crumbs.userData.isProp = true;
+  dust.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  crumbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  parent.add(dust, crumbs);
+  const puff = [], bits = [];
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2 + r() * 0.5;
+    puff.push({ a, rad: 0.08 + r() * 0.16, h: 0.10 + r() * 0.22, sz: 0.05 + r() * 0.05, delay: r() * 0.10 });
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = r() * Math.PI * 2, sp = 0.45 + r() * 1.35;
+    bits.push({ vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 1.2 + r() * 2.3,
+      sz: 0.012 + r() * 0.016, spin: (r() - 0.5) * 12 });
+  }
+  return { dust, crumbs, puff, bits };
+}
+function updateImpactFX(fx, elapsed, groundY) {
+  const DUR = 1.15;
+  if (elapsed < 0 || elapsed > DUR) { fx.dust.visible = false; fx.crumbs.visible = false; return; }
+  fx.dust.visible = true; fx.crumbs.visible = true;
+  fx.dust.material.opacity = 0.42 * (1 - elapsed / DUR);
+  fx.puff.forEach((p, i) => {
+    const u = clamp((elapsed - p.delay) / (DUR - p.delay), 0, 1);
+    const rad = p.rad + u * 0.32, s = p.sz * (0.6 + u * 1.6);
+    setInstance(fx.dust, i, [Math.cos(p.a) * rad, groundY + 0.04 + p.h * u, Math.sin(p.a) * rad],
+      [u * 2, p.a, u], [s, s * 0.75, s]);
+  });
+  fx.bits.forEach((b, i) => {
+    const t1 = 2 * b.vy / GRAV;
+    let x, y, z, rot;
+    if (elapsed <= t1) {
+      x = b.vx * elapsed; z = b.vz * elapsed;
+      y = b.vy * elapsed - 0.5 * GRAV * elapsed * elapsed;
+      rot = b.spin * elapsed;
+    } else {
+      const u = Math.min(1, (elapsed - t1) / 0.30);
+      const vy2 = b.vy * 0.30;
+      const t2 = 2 * vy2 / GRAV, tt = Math.min(elapsed - t1, t2);
+      x = b.vx * t1 + b.vx * 0.55 * tt; z = b.vz * t1 + b.vz * 0.55 * tt;
+      y = Math.max(0, vy2 * tt - 0.5 * GRAV * tt * tt);
+      rot = b.spin * t1 + b.spin * 0.4 * tt * (1 - u);
+    }
+    setInstance(fx.crumbs, i, [x, groundY + 0.01 + Math.max(0, y), z],
+      [rot, rot * 0.7, rot * 0.4], [b.sz, b.sz * 0.7, b.sz]);
+  });
+  fx.dust.instanceMatrix.needsUpdate = true;
+  fx.crumbs.instanceMatrix.needsUpdate = true;
+}
+// Analytic position/attitude of a single loaf: ballistic flight -> 3 damped bounces -> roll to rest.
+function throwPose(th, sec) {
+  const t = sec - th.t0;
+  if (t < 0) return null;
+  const [ax, ay, az] = th.a, [bx, by, bz] = th.b, dur = th.dur;
+  const vx = (bx - ax) / dur, vz = (bz - az) / dur;
+  const vy = (by - ay + 0.5 * GRAV * dur * dur) / dur;
+  const wx = 3.6 + th.seed * 0.25, wy = 1.7 + th.seed * 0.11, wz = 2.7 + th.seed * 0.17;
+  if (t <= dur) {
+    return { pos: [ax + vx * t, ay + vy * t - 0.5 * GRAV * t * t, az + vz * t],
+      rot: [wx * t, wy * t + th.seed, wz * t], landed: false };
+  }
+  let rem = t - dur, x = bx, z = bz;
+  let hx = vx, hz = vz, up = Math.max(0.9, -(vy - GRAV * dur)) * 0.22;
+  const restRot = [0, wy * dur + th.seed + 0.4, 0];
+  let spin = 1.0;
+  for (let k = 0; k < 3; k++) {
+    const dt = 2 * up / GRAV, fr = [0.66, 0.60, 0.52][k];
+    if (rem < dt) {
+      const u = rem / dt;
+      return { pos: [x + hx * fr * rem, by + up * rem - 0.5 * GRAV * rem * rem, z + hz * fr * rem],
+        rot: [wx * dur * spin * (1 - u) + restRot[0] * u,
+              wy * dur + th.seed + wz * dur * spin * 0.2 * (1 - u),
+              wz * dur * spin * (1 - u) + restRot[2] * u],
+        landed: true };
+    }
+    rem -= dt; x += hx * fr * dt; z += hz * fr * dt;
+    hx *= fr * 0.78; hz *= fr * 0.78;
+    up *= [0.48, 0.42][k]; spin *= 0.45;
+  }
+  const speed = Math.hypot(hx, hz), mu = 0.62, tStop = speed / (mu * GRAV);
+  const u = Math.min(1, rem / Math.max(0.001, tStop));
+  const dist = speed * tStop * (u - 0.5 * u * u);
+  if (speed > 0.001) { x += hx / speed * dist; z += hz / speed * dist; }
+  return { pos: [x, by, z], rot: [restRot[0] * u, restRot[1], restRot[2] * u], landed: true };
+}
 function updateThrows(sec) {
   for (const key of setNames) {
     if (!flying[key]) {
-      flying[key] = THROWS.filter(t => t[0] === key).map(([set, t0, a, b, dur], i) => {
+      flying[key] = THROWS.filter(t => t[0] === key).map(([set, t0, a, b, dur, seed]) => {
         const o = mkLoaf(1.0);
         o.visible = false;
         o.userData.isProp = true;
+        const fx = makeImpactFX(sets[key], seed * 131 + 7);
         sets[key].add(o);
-        return { o, t0, a, b, dur, i };
+        return { o, fx, t0, a, b, dur, seed };
       });
     }
     for (const th of flying[key]) {
-      const u = (sec - th.t0) / th.dur;
-      if (u < 0 || u > 1) { th.o.visible = false; continue; }
+      const p = throwPose(th, sec);
+      if (!p) { th.o.visible = false; continue; }
       th.o.visible = true;
-      const [ax, ay, az] = th.a, [bx, by, bz] = th.b;
-      const gAcc = 9.6;
-      const vy = (by - ay + 0.5 * gAcc * th.dur * th.dur) / th.dur;
-      const t = u * th.dur;
-      th.o.position.set(ax + (bx - ax) * u, ay + vy * t - 0.5 * gAcc * t * t, az + (bz - az) * u);
-      th.o.rotation.set(u * 4.2, u * 2.1, u * 3.0);
+      th.o.position.set(...p.pos);
+      th.o.rotation.set(...p.rot);
+      updateImpactFX(th.fx, sec - (th.t0 + th.dur), th.b[1] - 0.14);
     }
+  }
+}
+// Smooth, deterministic torch/campfire flame breath (no post-blur, no flicker artifacts).
+const flames = new Map();
+function animateFlames(set, sec) {
+  let list = flames.get(set);
+  if (!list) {
+    list = [];
+    sets[set].traverse(o => { if (o.isMesh && o.material === RM.flame) list.push({ o, ph: o.id * 0.37 }); });
+    flames.set(set, list);
+  }
+  for (const { o, ph } of list) {
+    const s = 1 + 0.06 * Math.sin(sec * 4.7 + ph) + 0.035 * Math.sin(sec * 8.3 + ph * 2);
+    o.scale.set(1 + (s - 1) * 0.4, s, 1 + (s - 1) * 0.4);
   }
 }
 
@@ -540,65 +683,78 @@ function applyFixed(shot) {
   }
 }
 
-// ---------- word-synced Montserrat Black captions (safe margins) ----------
+// ---------- Ricks-Clips style word-synced captions (Montserrat Black, exact word times) ----------
+// CAPS intervals are half-open [start, end), strictly disjoint and built from the locked
+// voice alignment: no two captions can ever be on screen together, no caption shows a word
+// before it is spoken, and every word in the script appears exactly once.
+function findCaption(f) {
+  let lo = 0, hi = CAPS.length - 1;
+  while (lo <= hi) {
+    const m = (lo + hi) >> 1;
+    if (f < CAPS[m].start) hi = m - 1;
+    else if (f >= CAPS[m].end) lo = m + 1;
+    else return CAPS[m];
+  }
+  return null;
+}
 function drawCaption(f) {
-  const cap = CAPS.find(c => f >= c.start && f <= c.end);
+  const cap = findCaption(f);
   if (!cap) return;
-  // Word-timed group (1-3 actually spoken words); short 2-frame fade only at edges.
-  const k = Math.min(1, (f - cap.start + 1) / 2, (cap.end - f + 1) / 2);
-  outG.save();
-  outG.globalAlpha = clamp(k, 0, 1);
-  outG.textAlign = 'center'; outG.textBaseline = 'middle';
-  outG.lineJoin = 'round'; outG.miterLimit = 2;
+  const sec = f / FPS;
+  const tokens0 = cap.text.split(' ');
+  if (tokens0.length !== cap.wi.length) return; // fail cleanly rather than mis-highlight
   const FONT = 'Montserrat, "Arial Black", sans-serif';
   const maxW = W * 0.88;
-  let size = 70;
+  let size = 92;
   const setFont = () => { outG.font = `900 ${size}px ${FONT}`; };
-  const wrap = (text) => {
-    const words = text.split(' '), lines = [];
-    for (const wd of words) {
-      if (!lines.length) { lines.push(wd); continue; }
-      const next = lines[lines.length - 1] + ' ' + wd;
-      if (outG.measureText(next).width <= maxW) lines[lines.length - 1] = next;
-      else lines.push(wd);
+  const wrap = (toks) => {
+    const lines = [[]];
+    for (let i = 0; i < toks.length; i++) {
+      const line = lines[lines.length - 1];
+      const trial = line.concat(toks[i]);
+      const txt = trial.map(t => t.t).join(' ');
+      if (line.length && outG.measureText(txt).width > maxW) lines.push([toks[i]]);
+      else lines[lines.length - 1] = trial;
     }
     return lines;
   };
+  const tokObjs = tokens0.map((t, i) => ({ t, wi: cap.wi[i] }));
   setFont();
-  let lines = wrap(cap.text);
-  const widest = Math.max(...lines.map(l => outG.measureText(l).width));
-  if (widest > maxW) { size = Math.max(38, Math.floor(size * maxW / widest)); setFont(); lines = wrap(cap.text); }
-  while (lines.length > 2 && size > 38) { size -= 2; setFont(); lines = wrap(cap.text); }
-  for (const l of lines) {
-    const wd = outG.measureText(l).width;
-    if (wd > maxW) { size = Math.max(30, Math.floor(size * maxW / wd)); setFont(); }
-  }
-  lines = wrap(cap.text);
-  // Highlight only the word being spoken right now (by exact word index in cap.wi).
-  const sec = f / FPS;
-  let activeWi = cap.wi[0];
-  for (const wi of cap.wi) if (sec >= WORDS[wi].s - 0.02) activeWi = wi;
-  const activeWord = WORDS[activeWi].w.replace(/[^а-яёa-z0-9]/gi, '').toLowerCase();
-  const activePos = cap.wi.indexOf(activeWi);
-  const step = size * 1.20;
-  const y0 = 1605 - (lines.length - 1) * step * 0.5;
-  outG.lineWidth = Math.max(11, size * 0.25);
-  outG.strokeStyle = 'rgba(20,16,14,0.97)';
-  let tokenIdx = 0;
-  lines.forEach((line, i) => {
-    const yy = y0 + i * step;
-    const tokens = line.split(' ');
-    const widths = tokens.map(t => outG.measureText(t).width);
+  let lines = wrap(tokObjs);
+  const fits = () => lines.length <= 2 && lines.every(l => outG.measureText(l.map(x => x.t).join(' ')).width <= maxW);
+  while (!fits() && size > 42) { size -= 2; setFont(); lines = wrap(tokObjs); }
+  // Deterministic Ricks-Clips pop-in (no wall-clock, no randomness).
+  const age = f - cap.start;
+  const pop = age < 5 ? 0.84 + 0.16 * (1 - Math.pow(1 - age / 5, 3)) : 1;
+  const gapToEnd = cap.end - f;
+  const alpha = Math.min(1, (age + 1) / 2, gapToEnd / 2);
+  outG.save();
+  outG.globalAlpha = clamp(alpha, 0, 1);
+  outG.translate(W / 2, 1595);
+  outG.scale(pop, pop);
+  outG.textAlign = 'left'; outG.textBaseline = 'middle';
+  outG.lineJoin = 'round'; outG.miterLimit = 2;
+  const step = size * 1.18;
+  const y0 = -(lines.length - 1) * step * 0.5;
+  outG.lineWidth = Math.max(12, size * 0.18);
+  outG.strokeStyle = 'rgba(14,12,10,0.98)';
+  outG.shadowColor = 'rgba(0,0,0,0.55)';
+  outG.shadowBlur = 0; outG.shadowOffsetX = 0; outG.shadowOffsetY = Math.max(4, size * 0.06);
+  lines.forEach((line, li) => {
+    const yy = y0 + li * step;
+    const widths = line.map(x => outG.measureText(x.t).width);
     const gap = outG.measureText(' ').width;
-    let x = W / 2 - (widths.reduce((a, b) => a + b, 0) + gap * (tokens.length - 1)) / 2;
-    tokens.forEach((tok, j) => {
-      const norm = tok.replace(/[^а-яёa-z0-9]/gi, '').toLowerCase();
-      const isActive = (norm && norm === activeWord) || tokenIdx === activePos;
-      outG.strokeText(tok, x, yy);
-      outG.fillStyle = isActive ? '#ffd76a' : '#fffdf6';
-      outG.fillText(tok, x, yy);
-      x += widths[j] + gap;
-      tokenIdx++;
+    let x = -(widths.reduce((a, b) => a + b, 0) + gap * (line.length - 1)) / 2;
+    line.forEach((tok, ti) => {
+      // Highlight ONLY the exact word whose own speech interval contains this frame.
+      const w = WORDS[tok.wi];
+      const active = sec >= w.s && sec <= w.e + 0.02;
+      outG.strokeText(tok.t, x, yy);
+      outG.shadowColor = 'rgba(0,0,0,0)';
+      outG.fillStyle = active ? '#ffd76a' : '#fffdf6';
+      outG.fillText(tok.t, x, yy);
+      outG.shadowColor = 'rgba(0,0,0,0.55)';
+      x += widths[ti] + gap;
     });
   });
   outG.restore();
@@ -674,6 +830,7 @@ window.renderFrame = async function (f) {
   showOnly(s.set);
   applyLight(s.light || 'dusk', s.sunPos);
   updateThrows(sec);
+  animateFlames(s.set, sec);
   placeActors(s, sec, frameNo, camera.position);
   renderer.setRenderTarget(null);
   renderer.clear(true, true, true);
@@ -691,6 +848,7 @@ window.__AUDIT__ = (f) => {
   showOnly(s.set);
   applyLight(s.light || 'dusk', s.sunPos);
   updateThrows(sec);
+  animateFlames(s.set, sec);
   placeActors(s, sec, f, camera.position);
   return { shot: s.set, frame: f, sec, issues: audit(s, sec) };
 };
