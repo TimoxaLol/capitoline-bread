@@ -21,7 +21,8 @@ const browser = await chromium.launch({
   headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader',
     '--use-gl=angle', `--use-angle=${process.env.ANGLE || 'swiftshader'}`, '--ignore-gpu-blocklist',
-    '--disable-gpu-sandbox', '--disable-accelerated-2d-canvas', '--disable-gpu-watchdog', '--hide-scrollbars'],
+    '--disable-gpu-sandbox', '--disable-accelerated-2d-canvas', '--disable-gpu-watchdog', '--hide-scrollbars',
+    ...(process.env.LOCAL_GL ? ['--disable-gpu-compositing'] : [])],
 });
 const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
 const errs = [];

@@ -726,10 +726,8 @@ function drawCaption(f) {
   // Deterministic Ricks-Clips pop-in (no wall-clock, no randomness).
   const age = f - cap.start;
   const pop = age < 5 ? 0.84 + 0.16 * (1 - Math.pow(1 - age / 5, 3)) : 1;
-  const gapToEnd = cap.end - f;
-  const alpha = Math.min(1, (age + 1) / 2, gapToEnd / 2);
   outG.save();
-  outG.globalAlpha = clamp(alpha, 0, 1);
+  outG.globalAlpha = 1;
   outG.translate(W / 2, 1595);
   outG.scale(pop, pop);
   outG.textAlign = 'left'; outG.textBaseline = 'middle';
@@ -779,10 +777,23 @@ function audit(shot, sec) {
     const m = o.material;
     if (!m || m.transparent) return;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    // InstancedMesh: each instance has its own transform; treat every instance individually
+    // instead of the unit-radius base geometry (which would be a false solid at the origin).
+    if (o.isInstancedMesh) {
+      const im = new THREE.Matrix4(), ib = new THREE.Box3();
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, im);
+        ib.copy(o.geometry.boundingBox).applyMatrix4(im).applyMatrix4(o.matrixWorld);
+        if (ib.max.y <= 0.04) continue;
+        if (ib.max.y - ib.min.y > 20 || ib.max.x - ib.min.x > 30) continue;
+        solids.push({ b: ib.clone(), c: ib.getCenter(new THREE.Vector3()), s: ib.getSize(new THREE.Vector3()) });
+      }
+      return;
+    }
     BOX3.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
     if (BOX3.max.y <= 0.04) return;
     if (BOX3.max.y - BOX3.min.y > 20 || BOX3.max.x - BOX3.min.x > 30) return;
-    solids.push(BOX3.clone());
+    solids.push({ b: BOX3.clone(), c: BOX3.getCenter(new THREE.Vector3()), s: BOX3.getSize(new THREE.Vector3()) });
   });
   for (const c of shot.cast) {
     const g = pool.get(c.who);
@@ -805,11 +816,14 @@ function audit(shot, sec) {
       new THREE.Vector3(wp.x - hx, wp.y + VIS_BOT * castScale, wp.z - hz),
       new THREE.Vector3(wp.x + hx, wp.y + VIS_TOP * castScale, wp.z + hz),
     );
-    for (const b of solids) {
+    for (const { b, c: sc, s: ss } of solids) {
       const ix = Math.min(BOX4.max.x, b.max.x) - Math.max(BOX4.min.x, b.min.x);
       const iy = Math.min(BOX4.max.y, b.max.y) - Math.max(BOX4.min.y, b.min.y);
       const iz = Math.min(BOX4.max.z, b.max.z) - Math.max(BOX4.min.z, b.min.z);
-      if (ix > 0.14 && iy > 0.32 && iz > 0.08) { issues.push(`actor-in-solid ${c.who} ${shot.set}`); break; }
+      if (ix > 0.14 && iy > 0.32 && iz > 0.08) {
+        issues.push(`actor-in-solid ${c.who} ${shot.set} solid@${sc.toArray().map(v => v.toFixed(2))} size${ss.toArray().map(v => v.toFixed(2))} actor@${wp.toArray().map(v => v.toFixed(2))}`);
+        break;
+      }
     }
     for (const [dx, dy] of [[-VIS_HALF_W, VIS_BOT], [VIS_HALF_W, VIS_BOT], [-VIS_HALF_W, VIS_TOP], [VIS_HALF_W, VIS_TOP]]) {
       tmpCorner.set(dx, dy, 0);

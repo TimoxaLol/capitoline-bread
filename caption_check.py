@@ -25,7 +25,8 @@ assert seen == list(range(len(words))), 'captions must cover every spoken word e
 print(f'CAPS OK: {len(caps)} captions, {len(words)} words, zero overlaps, exact transcript')
 
 # Verify the rendered frames show exactly one caption band (never two stacked/overlapping).
-for f in sorted(glob.glob('preview/f*.png')):
+DIR = sys.argv[1] if len(sys.argv) > 1 else 'preview'
+for f in sorted(glob.glob(f'{DIR}/f*.png')):
     fr = int(re.search(r'f(\d+)', f).group(1))
     im = Image.open(f).convert('RGB').crop((0, 1490, 1080, 1740))
     px = im.load()
