@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:'Montserrat';src:url('Montserrat.ttf') format('truetype');font-weight:100 900;font-style:normal;}
+html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;position:absolute;left:0;top:0}
+#gl{z-index:0}#c{z-index:1}
+</style></head>
+<body><canvas id="gl" width="1080" height="1920"></canvas>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>window.addEventListener('error',e=>{window.err=String(e.message);console.log('ERR '+e.message)});</script>
+<script type="module" src="scene.js"></script></body></html>

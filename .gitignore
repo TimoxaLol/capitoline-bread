@@ -1,0 +1,13 @@
+node_modules/
+preview/
+chunks/
+checks/
+mix_raw.wav
+voice.wav
+voice16.wav
+voice_loud.wav
+whisper_out.json
+concat.txt
+video_silent.mp4
+c*.mp4
+capitoline_bread_final.mp4

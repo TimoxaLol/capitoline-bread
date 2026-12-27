@@ -1,0 +1,125 @@
+name: Хлеб Капитолия — full 3D render (20 machines)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'qa = 23 sample frames, render = 20 chunks + assemble, all = both'
+        required: true
+        default: 'all'
+        type: choice
+        options: [qa, render, all]
+
+jobs:
+  qa:
+    if: inputs.mode == 'qa' || inputs.mode == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install ffmpeg and Playwright Chromium
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          npm ci
+          npx playwright-core install --with-deps chromium
+      - name: Render 23 QA frames across all shots
+        run: node preview.mjs > preview/audit.log 2>&1
+      - name: Luminance check
+        run: |
+          python3 -c "
+from PIL import Image
+import glob, numpy as np
+bad=[]
+for f in sorted(glob.glob('preview/f*.png')):
+    a=np.asarray(Image.open(f).convert('RGB')).astype(float)[:1500]
+    m,s=a.mean(),a.std()
+    if m<8 or s<12: bad.append((f,round(m,1),round(s,1)))
+print('BLACK/DULL:',bad); assert not bad
+"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capitoline-qa-frames
+          path: preview/*.png
+          retention-days: 7
+
+  render:
+    if: inputs.mode == 'render' || inputs.mode == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install ocu (OpenCode Unlimited) on this render machine
+        env:
+          OCU_ACCOUNT_TOKEN: ${{ secrets.OCU_ACCOUNT_TOKEN }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages opencode-unlimited
+          mkdir -p ~/.config/opencode-unlimited
+          cat > ~/.config/opencode-unlimited/config.toml <<'EOF'
+          proxy_port = 8877
+          dashboard_port = 7979
+          enable_warp = false
+          enable_tor = false
+          enable_clean_endpoints = true
+          auto_resume = true
+          log_level = "INFO"
+          lanes_priority = ["clean", "direct"]
+          EOF
+          ocu version
+          if ocu start --daemon --no-warp --no-tor; then ocu status || true; else echo "ocu start skipped/failed (proxy optional)"; fi
+      - name: Install Chromium and render dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          npm ci
+          npx playwright-core install --with-deps chromium
+          ffmpeg -version | head -2
+      - name: Render chunk ${{ matrix.chunk }}
+        run: |
+          I=$((10#${{ matrix.chunk }}))
+          START=$(( I * 2196 / 20 ))
+          END=$(( (I + 1) * 2196 / 20 ))
+          echo "Rendering frames $START .. $((END-1))"
+          node render.mjs "$START" "$END" "c${{ matrix.chunk }}.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c${{ matrix.chunk }}
+          path: c${{ matrix.chunk }}.mp4
+          retention-days: 5
+
+  assemble:
+    if: inputs.mode == 'render' || inputs.mode == 'all'
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: c*
+          path: chunks
+          merge-multiple: true
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Verify chunks and assemble final MP4 (200–300 MB)
+        run: python3 assemble.py
+      - name: Final QA
+        run: python3 final_check.py capitoline_bread_final.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capitoline-bread-final
+          path: |
+            capitoline_bread_final.mp4
+            checks/contact_sheet.png
+            checks/final_contact_sheet.png
+          retention-days: 10
