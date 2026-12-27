@@ -28,7 +28,11 @@ const errs = [];
 page.on('console', m => { if (m.type() === 'error') { errs.push(m.text()); console.log('CONSOLE ERR:', m.text()); } });
 page.on('pageerror', e => { errs.push(String(e)); console.log('PAGE ERR:', String(e)); });
 await page.goto(`http://127.0.0.1:${port}/index.html?qa=1`, { waitUntil: 'load' });
-await page.waitForFunction(() => window.__READY__ === true, { timeout: 120000 });
+try {
+  await page.waitForFunction(() => window.__READY__ === true, null, { timeout: 180000 });
+} catch (e) {
+  throw new Error('startup failed: ' + (errs.join(' | ') || String(e)));
+}
 fs.mkdirSync('preview', { recursive: true });
 const frames = [20, 120, 210, 300, 370, 500, 660, 740, 850, 930, 1020, 1100, 1200, 1300, 1410, 1520, 1600, 1700, 1800, 1890, 1980, 2080, 2150];
 for (const f of frames) {

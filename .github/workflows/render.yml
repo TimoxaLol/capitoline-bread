@@ -28,7 +28,11 @@ jobs:
       - name: Render 23 QA frames across all shots
         run: |
           mkdir -p preview
+          set +e
           node preview.mjs > preview/audit.log 2>&1
+          rc=$?
+          cat preview/audit.log
+          exit $rc
       - name: Luminance check
         run: python3 qa_check.py
       - name: Word-synced caption check
@@ -37,7 +41,9 @@ jobs:
         if: always()
         with:
           name: capitoline-qa-frames
-          path: preview/*.png
+          path: |
+            preview/*.png
+            preview/audit.log
           retention-days: 7
 
   render:

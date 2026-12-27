@@ -33,7 +33,11 @@ const errs = [];
 page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 page.on('pageerror', e => errs.push(String(e)));
 await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
-await page.waitForFunction(() => window.__READY__ === true, { timeout: 60000 });
+try {
+  await page.waitForFunction(() => window.__READY__ === true, null, { timeout: 180000 });
+} catch (e) {
+  throw new Error('startup failed: ' + (errs.join(' | ') || String(e)));
+}
 if (errs.length) throw new Error('page errors: ' + errs.join(' | '));
 // Fail fast if SwiftShader cannot render WebGL (black canvas / lost context).
 const lit = await page.evaluate(async () => {
