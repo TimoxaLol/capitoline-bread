@@ -1,12 +1,11 @@
-// Lightweight PBR + environment helpers for «Хлеб Капитолия» (512px textures, low GPU memory).
-// Procedural PBR material library for «Алькатрас · 1962».
-// Every surface has colour + micro-relief (bump/roughness), realistic roughness/metalness,
+// High-detail PBR + environment helpers for «Хлеб Капитолия» (1024px master textures).
+// Every surface has colour + micro-relief (normal/roughness), realistic roughness/metalness,
 // and receives soft IBL from a painted equirectangular environment. Deterministic seeds only.
 import * as THREE from './lib/three.module.js';
 
 export const rng = (seed) => { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
-// 512px master textures; all painter routines draw in a 512-unit logical space and scale up.
-export const cv = (w = 512, h = 512) => {
+// 1024px master textures; all painter routines draw in a 512-unit logical space and scale up.
+export const cv = (w = 1024, h = 1024) => {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.scale(w / 512, h / 512);
@@ -83,34 +82,35 @@ export function makeEnvironment(mode = 'night') {
     cell:  ['#141e2b', '#3a454f', '#6d6a60', '#2a2622', '#ffe0aa', 0.8],
   };
   const [top, mid, hor, ground, sunCol, sunI] = palettes[mode] || palettes.night;
-  const [c, g] = rawCv(256, 128), r = rng(17);
-  const gr = g.createLinearGradient(0, 0, 0, 128);
+  const EW = 512, EH = 256;
+  const [c, g] = rawCv(EW, EH), r = rng(17);
+  const gr = g.createLinearGradient(0, 0, 0, EH);
   gr.addColorStop(0, top); gr.addColorStop(0.36, mid); gr.addColorStop(0.50, hor); gr.addColorStop(0.52, ground); gr.addColorStop(1, '#090e17');
-  g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
-  const sx = 175, sy = 48, halo = g.createRadialGradient(sx, sy, 1, sx, sy, 30);
+  g.fillStyle = gr; g.fillRect(0, 0, EW, EH);
+  const sx = EW * 0.68, sy = EH * 0.375, halo = g.createRadialGradient(sx, sy, 1, sx, sy, 60);
   halo.addColorStop(0, sunCol); halo.addColorStop(0.25, 'rgba(255,230,180,0.24)'); halo.addColorStop(1, 'rgba(255,230,180,0)');
-  g.fillStyle = halo; g.beginPath(); g.arc(sx, sy, 30, 0, 7); g.fill();
-  for (let i = 0; i < 18; i++) {
-    const x = r() * 256, y = 28 + r() * 35, w = 15 + r() * 45, h = 2 + r() * 5;
+  g.fillStyle = halo; g.beginPath(); g.arc(sx, sy, 60, 0, 7); g.fill();
+  for (let i = 0; i < 36; i++) {
+    const x = r() * EW, y = EH * (0.22 + r() * 0.27), w = 30 + r() * 90, h = 4 + r() * 10;
     g.fillStyle = `rgba(255,235,210,${0.03 + r() * 0.08})`;
     g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 7); g.fill();
   }
   // Project incident radiance onto three.js's exact SH basis (SphericalHarmonics3.getBasisAt).
-  const dat = g.getImageData(0, 0, 256, 128).data;
+  const dat = g.getImageData(0, 0, EW, EH).data;
   const sh = new THREE.SphericalHarmonics3();
   const basis = new Array(9);
   const srgbToLinear = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   const acc = new Float32Array(27); // 9 SH bands x RGB
-  for (let py = 0; py < 128; py++) {
-    const phi = (py + 0.5) / 128 * Math.PI;
+  for (let py = 0; py < EH; py++) {
+    const phi = (py + 0.5) / EH * Math.PI;
     const sp = Math.sin(phi), cp = Math.cos(phi);
-    for (let px = 0; px < 256; px++) {
-      const th = (px + 0.5) / 256 * Math.PI * 2;
+    for (let px = 0; px < EW; px++) {
+      const th = (px + 0.5) / EW * Math.PI * 2;
       const x = sp * Math.cos(th), y = cp, z = sp * Math.sin(th);
       THREE.SphericalHarmonics3.getBasisAt({ x, y, z }, basis);
-      const i = (py * 256 + px) * 4;
+      const i = (py * EW + px) * 4;
       const rr = srgbToLinear(dat[i] / 255), gg = srgbToLinear(dat[i + 1] / 255), bb = srgbToLinear(dat[i + 2] / 255);
-      const w = sp * (Math.PI * 2 / 256) * (Math.PI / 128);
+      const w = sp * (Math.PI * 2 / EW) * (Math.PI / EH);
       for (let n = 0; n < 9; n++) {
         const b = basis[n] * w;
         acc[n * 3] += rr * b; acc[n * 3 + 1] += gg * b; acc[n * 3 + 2] += bb * b;
@@ -125,4 +125,41 @@ export function makeEnvironment(mode = 'night') {
     co[n].set(acc[n * 3] * boost, acc[n * 3 + 1] * boost, acc[n * 3 + 2] * boost);
   }
   return sh;
+}
+
+// Painted equirectangular sky for the background (crisp gradient + sun disc + clean
+// cirrus streaks; no fog, no bloom, no blur). Sets scene.background directly.
+export function makeSky(mode = 'dusk') {
+  const palettes = {
+    dusk:  ['#263a5c', '#6c657b', '#e2a474', '#f4cb96', '#8f7158', '#ffe4b0'],
+    night: ['#060f24', '#0f2344', '#264263', '#3c5e80', '#172a3d', '#cedfff'],
+    dawn:  ['#2d4b75', '#8d798d', '#e8a88a', '#ffd5a3', '#9f8062', '#fff0c8'],
+  };
+  const [top, upper, mid, hor, ground, sun] = palettes[mode] || palettes.dusk;
+  const [c, g] = rawCv(1024, 512), r = rng(31);
+  const gr = g.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0.00, top);
+  gr.addColorStop(0.24, upper);
+  gr.addColorStop(0.44, mid);
+  gr.addColorStop(0.51, hor);
+  gr.addColorStop(0.54, ground);
+  gr.addColorStop(1.00, '#3a3028');
+  g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+  // Sun disc + tight warm corona (clean hard-edged disc, no atmospheric haze).
+  const sx = 690, sy = 224;
+  const halo = g.createRadialGradient(sx, sy, 12, sx, sy, 120);
+  halo.addColorStop(0, sun); halo.addColorStop(0.22, 'rgba(255,225,175,0.45)');
+  halo.addColorStop(1, 'rgba(255,225,175,0)');
+  g.fillStyle = halo; g.beginPath(); g.arc(sx, sy, 120, 0, 7); g.fill();
+  g.fillStyle = sun; g.beginPath(); g.arc(sx, sy, 22, 0, 7); g.fill();
+  // Clean, crisp cloud bands (flat fills, no blur)
+  for (let i = 0; i < 26; i++) {
+    const x = r() * 1024, y = 90 + r() * 150, w = 50 + r() * 160, h = 3 + r() * 8;
+    g.fillStyle = `rgba(255,240,220,${0.05 + r() * 0.10})`;
+    g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 7); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
 }

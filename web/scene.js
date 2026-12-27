@@ -4,7 +4,7 @@
 // haze/FXAA); fixed per-plan camera framing with smooth continuous dolly, cuts only
 // between plans; physically grounded props and parabolic bread throws.
 import * as THREE from './lib/three.module.js';
-import { makeEnvironment } from './roman_base.js';
+import { makeEnvironment, makeSky } from './roman_base.js';
 import { RM } from './roman_materials.js';
 import {
   MB, grp, place, box, cyl, sph, cone,
@@ -32,10 +32,16 @@ renderer.setPixelRatio(1); renderer.setSize(GW, GH, false);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.14;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#6a5c68');
+const skies = {
+  dusk: makeSky('dusk'),
+  night: makeSky('night'),
+  dawn: makeSky('dawn'),
+  interior: new THREE.Color('#3a3029'),
+};
+scene.background = skies.dusk;
 const camera = new THREE.PerspectiveCamera(70, W / H, 0.05, 180);
 const probes = {
   night: new THREE.LightProbe(makeEnvironment('night'), 0.55),
@@ -48,7 +54,7 @@ let activeProbe = null;
 const hemi = new THREE.HemisphereLight('#b7cbe0', '#6e5a43', 0.95); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe0b0', 2.0);
 sun.position.set(7, 12, 8); sun.castShadow = true;
-sun.shadow.mapSize.set(QA ? 512 : 1536, QA ? 512 : 1536);
+sun.shadow.mapSize.set(QA ? 512 : 2048, QA ? 512 : 2048);
 sun.shadow.camera.left = -12; sun.shadow.camera.right = 12;
 sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
 sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 45;
@@ -74,7 +80,7 @@ function applyLight(preset, sunPos = [7, 12, 8]) {
   rim.intensity = p.rim; sun.position.set(...sunPos);
   torchLight.intensity = p.ti; torchLight.position.set(...p.torch);
   sun.target.position.set(0, 0, -1); sun.target.updateMatrixWorld();
-  scene.background.set(p.bg);
+  scene.background = skies[preset] || skies.dusk;
   if (activeProbe) activeProbe.visible = false;
   activeProbe = probes[p.env];
   if (activeProbe) activeProbe.visible = true;
@@ -254,8 +260,8 @@ function wordIndex(sec) {
 }
 // Spoken character lines (quoted dialogue in the narration) — ONLY these words animate a mouth.
 const SPOKEN = {
-  romanA: [[28.90, 30.55]],  // «Мы выбрасываем последний хлеб?»
-  romanB: [[30.55, 31.75]],  // «Может, ещё и вино выльем?»
+  romanA: [[28.95, 30.65]],  // «Мы выбрасываем последний хлеб?» (по таймкодам слов)
+  romanB: [[30.82, 32.15]],  // «Может, ещё и вино выльем?»
 };
 function talkAmount(who, sec) {
   const w = WORDS[wordIndex(sec)];
@@ -321,7 +327,7 @@ function getActor(who) {
   if (!pool.has(who)) { const g = new THREE.Group(); g.userData.isActor = true; scene.add(g); pool.set(who, g); }
   return pool.get(who);
 }
-const VIS_HALF_W = 0.68, VIS_TOP = 1.70, VIS_BOT = 0.02;
+const VIS_HALF_W = 0.60, VIS_TOP = 1.62, VIS_BOT = 0.02;
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpCorner = new THREE.Vector3();
 let castScale = 1;
 
@@ -404,36 +410,36 @@ const A = (who, pos, opts = {}) => ({ who, pos, arc: 'idle', poseEvery: 3, ...op
 const SHOTS = [
   { s: 0, e: 165, set: 'wallTop', light: 'dusk', fov: 74,
     cam: [0.10, 1.45, 2.45], look: [0.0, 1.00, -1.4], bounds: [-2.5, 2.5, 1.0, 2.4, 1.8, 2.80],
-    cast: [A('romanA', [-0.72, 0, -0.55], { arc: 'throw', prop: 'loaf', propSide: 'R', expr: 'stern', exprKeys: [[0, 'stern'], [3.2, 'neutral']] }),
-           A('romanB', [0.72, 0, -0.55], { arc: 'throw', expr: 'nervous' })] },
+    cast: [A('romanA', [-0.56, 0, -0.75], { arc: 'throw', prop: 'loaf', propSide: 'R', expr: 'stern', exprKeys: [[0, 'stern'], [3.2, 'neutral']] }),
+           A('romanB', [0.56, 0, -0.75], { arc: 'throw', expr: 'nervous' })] },
   { s: 165, e: 318, set: 'rampartWide', light: 'dusk', fov: 74,
     cam: [-0.60, 1.65, 7.00], look: [0.0, 1.05, -1.5], bounds: [-4.0, 4.0, 1.1, 2.6, 5.5, 8.0],
-    cast: [A('gaulA', [-1.50, 0, 3.20], { expr: 'stern', prop: 'spear', propSide: 'R' }),
-           A('gaulB', [1.30, 0, 3.00], { expr: 'doubt' })] },
+    cast: [A('gaulA', [-0.92, 0, 2.80], { expr: 'stern', prop: 'spear', propSide: 'R' }),
+           A('gaulB', [0.88, 0, 2.75], { expr: 'doubt' })] },
   { s: 318, e: 444, set: 'rampartWide', light: 'dusk', fov: 72,
     cam: [2.00, 1.55, 7.20], look: [-0.40, 1.00, 2.4], bounds: [0.5, 4.0, 1.1, 2.6, 6.0, 8.2],
-    cast: [A('gaulChief', [-0.85, 0, 3.65], { expr: 'stern', prop: 'shield', propSide: 'L' }),
-           A('gaulB', [0.85, 0, 3.55], { expr: 'doubt', exprArc: 'doubt' })] },
+    cast: [A('gaulChief', [-0.72, 0, 3.35], { expr: 'stern', prop: 'shield', propSide: 'L' }),
+           A('gaulB', [0.72, 0, 3.25], { expr: 'doubt', exprArc: 'doubt' })] },
   { s: 444, e: 606, set: 'granary', light: 'interior', fov: 74,
     cam: [0.10, 1.55, 2.55], look: [0.0, 0.95, -1.0], bounds: [-2.5, 2.5, 1.0, 2.4, 2.0, 2.85],
-    cast: [A('centurion', [-1.00, 0, -0.75], { expr: 'stern', exprKeys: [[0, 'stern'], [3.0, 'nervous']] }),
-           A('romanA', [1.00, 0, -0.75], { expr: 'nervous', prop: 'amphora', propSide: 'L' })] },
+    cast: [A('centurion', [-0.72, 0, -0.95], { expr: 'stern', exprKeys: [[0, 'stern'], [3.0, 'nervous']] }),
+           A('romanA', [0.72, 0, -0.95], { expr: 'nervous', prop: 'amphora', propSide: 'L' })] },
   { s: 606, e: 795, set: 'wallTop', light: 'dusk', fov: 74,
     cam: [-0.90, 1.45, 2.45], look: [0.15, 1.00, -1.3], bounds: [-3.0, 1.0, 1.0, 2.4, 1.8, 2.80],
-    cast: [A('romanA', [-0.75, 0, -0.55], { arc: 'throw', prop: 'loaf', propSide: 'R', expr: 'stern', poseEvery: 2 }),
-           A('romanB', [0.75, 0, -0.55], { arc: 'throw', prop: 'loaf', propSide: 'L', expr: 'neutral', poseEvery: 2 })] },
+    cast: [A('romanA', [-0.58, 0, -0.75], { arc: 'throw', prop: 'loaf', propSide: 'R', expr: 'stern', poseEvery: 2 }),
+           A('romanB', [0.58, 0, -0.75], { arc: 'throw', prop: 'loaf', propSide: 'L', expr: 'neutral', poseEvery: 2 })] },
   { s: 795, e: 966, set: 'wallTop', light: 'dusk', fov: 72,
     cam: [0.05, 1.45, 2.35], look: [0.0, 1.00, -0.5], bounds: [-2.0, 2.0, 1.0, 2.4, 1.8, 2.80],
-    cast: [A('romanA', [-0.70, 0, -0.55], { arc: 'laugh', expr: 'laugh', prop: 'loaf', propSide: 'R' }),
-           A('romanB', [0.70, 0, -0.55], { arc: 'laugh', expr: 'laugh', exprKeys: [[0, 'laugh'], [3.6, 'grin']], prop: 'amphora', propSide: 'L' })] },
+    cast: [A('romanA', [-0.56, 0, -0.75], { arc: 'laugh', expr: 'laugh', prop: 'loaf', propSide: 'R' }),
+           A('romanB', [0.56, 0, -0.75], { arc: 'laugh', expr: 'laugh', exprKeys: [[0, 'laugh'], [3.6, 'grin']], prop: 'amphora', propSide: 'L' })] },
   { s: 966, e: 1155, set: 'camp', light: 'dawn', fov: 72,
     cam: [-0.15, 1.45, 4.30], look: [0.0, 1.00, -1.6], bounds: [-2.5, 2.5, 1.0, 2.4, 3.5, 4.8],
-    cast: [A('gaulA', [-0.90, 0, 0.65], { expr: 'shock', exprKeys: [[0, 'curious'], [1.8, 'shock']], arc: 'fear' }),
-           A('gaulB', [0.95, 0, 0.85], { expr: 'realize', arc: 'idle' })] },
+    cast: [A('gaulA', [-0.68, 0, 0.40], { expr: 'shock', exprKeys: [[0, 'curious'], [1.8, 'shock']], arc: 'fear' }),
+           A('gaulB', [0.72, 0, 0.60], { expr: 'realize', arc: 'idle' })] },
   { s: 1155, e: 1362, set: 'camp', light: 'dawn', fov: 72,
     cam: [1.85, 1.50, 4.55], look: [-0.35, 1.00, -0.9], bounds: [0.5, 3.0, 1.0, 2.4, 3.8, 5.0],
-    cast: [A('gaulChief', [-0.90, 0, 0.75], { expr: 'proud', exprKeys: [[0, 'curious'], [2.5, 'proud'], [5.5, 'grin']] }),
-           A('gaulA', [0.85, 0, 0.95], { expr: 'grin', arc: 'laugh' })] },
+    cast: [A('gaulChief', [-0.68, 0, 0.50], { expr: 'proud', exprKeys: [[0, 'curious'], [2.5, 'proud'], [5.5, 'grin']] }),
+           A('gaulA', [0.68, 0, 0.70], { expr: 'grin', arc: 'laugh' })] },
   { s: 1362, e: 1476, set: 'rampartWide', light: 'dawn', fov: 72,
     cam: [-2.60, 1.60, 6.90], look: [0.60, 1.00, 2.5], bounds: [-4.0, -1.0, 1.1, 2.6, 6.0, 7.8],
     cast: [A('gaulB', [0.80, 0, 3.10], { expr: 'doubt', arc: 'hold' })] },
@@ -448,11 +454,11 @@ const SHOTS = [
     cast: [A('gaulChief', [-0.35, 0, 0.65], { expr: 'smug', exprKeys: [[0, 'smug'], [1.6, 'proud']], prop: 'loaf', propSide: 'R' })] },
   { s: 1853, e: 1944, set: 'wallTop', light: 'dusk', fov: 72,
     cam: [-0.55, 1.42, 2.35], look: [-0.65, 1.00, -0.55], bounds: [-2.5, 1.0, 1.0, 2.4, 1.8, 2.8],
-    cast: [A('romanA', [-0.72, 0, -0.55], { expr: 'nervous', exprArc: 'fear', prop: 'loaf', propSide: 'R' })] },
+    cast: [A('romanA', [-0.56, 0, -0.75], { expr: 'nervous', exprArc: 'fear', prop: 'loaf', propSide: 'R' })] },
   { s: 1944, e: 2055, set: 'rampartWide', light: 'dusk', fov: 72,
     cam: [0.90, 1.65, 7.20], look: [-0.20, 1.00, 3.2], bounds: [-1.0, 3.0, 1.1, 2.6, 6.0, 8.0],
-    cast: [A('gaulChief', [-1.20, 0, 3.80], { expr: 'doubt', exprKeys: [[0, 'doubt'], [3.5, 'shock']] }),
-           A('gaulB', [1.20, 0, 3.90], { expr: 'doubt' })] },
+    cast: [A('gaulChief', [-0.78, 0, 3.35], { expr: 'doubt', exprKeys: [[0, 'doubt'], [3.5, 'shock']] }),
+           A('gaulB', [0.78, 0, 3.45], { expr: 'doubt' })] },
   { s: 2055, e: 2121, set: 'gate', light: 'night', fov: 66,
     cam: [0.35, 1.05, 1.35], look: [0.55, 0.30, -1.75], bounds: [-0.8, 1.8, 0.85, 2.0, 0.6, 2.2],
     cast: [] },
@@ -502,11 +508,14 @@ function tryFix(s, fov, back, scale) {
 function prepareShots() {
   SHOTS.forEach((s, i) => {
     let fov = s.fov, back = 0, scale = 1;
-    // Solve framing ONCE per plan against the whole smooth camera path.
-    for (let k = 0; k < 36 && tryFix(s, fov, back, scale) > 0.90; k++) {
-      if (fov < 82) fov = Math.min(82, fov + 2);
-      else if (back < 1.2) back += 0.12;
-      else scale = Math.max(0.62, scale * 0.96);
+    // Solve framing ONCE per plan against the whole smooth camera path (same solver as
+    // the previous Alcatraz render: no frame-to-frame adjustment, no cropped sprites).
+    for (let k = 0; k < 80; k++) {
+      const over = tryFix(s, fov, back, scale);
+      if (over <= 0.94) break;
+      if (fov < 86) fov = Math.min(86, fov + 2);
+      else if (back < 0.6) back += 0.08;
+      else scale = Math.max(0.72, scale * 0.94 / over);
     }
     fix[i] = { fov, back, scale };
     console.log('FIX', i, s.set, JSON.stringify(fix[i]), tryFix(s, fov, back, scale).toFixed(3));
@@ -535,16 +544,15 @@ function applyFixed(shot) {
 function drawCaption(f) {
   const cap = CAPS.find(c => f >= c.start && f <= c.end);
   if (!cap) return;
-  const sec = f / FPS;
-  const active = WORDS[wordIndex(sec)];
-  const k = Math.min(1, (f - cap.start) / 3, (cap.end - f) / 3);
+  // Word-timed group (1-3 actually spoken words); short 2-frame fade only at edges.
+  const k = Math.min(1, (f - cap.start + 1) / 2, (cap.end - f + 1) / 2);
   outG.save();
   outG.globalAlpha = clamp(k, 0, 1);
   outG.textAlign = 'center'; outG.textBaseline = 'middle';
   outG.lineJoin = 'round'; outG.miterLimit = 2;
   const FONT = 'Montserrat, "Arial Black", sans-serif';
-  const maxW = W * 0.86;
-  let size = 64;
+  const maxW = W * 0.88;
+  let size = 70;
   const setFont = () => { outG.font = `900 ${size}px ${FONT}`; };
   const wrap = (text) => {
     const words = text.split(' '), lines = [];
@@ -558,36 +566,40 @@ function drawCaption(f) {
   };
   setFont();
   let lines = wrap(cap.text);
-  let widest = Math.max(...lines.map(l => outG.measureText(l).width));
-  if (widest > maxW) { size = Math.max(36, Math.floor(size * maxW / widest)); setFont(); lines = wrap(cap.text); }
-  while (lines.length > 2 && size > 36) { size -= 2; setFont(); lines = wrap(cap.text); }
-  // hard safety check: no line may exceed the safe width
+  const widest = Math.max(...lines.map(l => outG.measureText(l).width));
+  if (widest > maxW) { size = Math.max(38, Math.floor(size * maxW / widest)); setFont(); lines = wrap(cap.text); }
+  while (lines.length > 2 && size > 38) { size -= 2; setFont(); lines = wrap(cap.text); }
   for (const l of lines) {
-    if (outG.measureText(l).width > maxW) {
-      size = Math.max(30, Math.floor(size * maxW / outG.measureText(l).width));
-      setFont();
-    }
+    const wd = outG.measureText(l).width;
+    if (wd > maxW) { size = Math.max(30, Math.floor(size * maxW / wd)); setFont(); }
   }
   lines = wrap(cap.text);
-  const step = size * 1.18;
+  // Highlight only the word being spoken right now (by exact word index in cap.wi).
+  const sec = f / FPS;
+  let activeWi = cap.wi[0];
+  for (const wi of cap.wi) if (sec >= WORDS[wi].s - 0.02) activeWi = wi;
+  const activeWord = WORDS[activeWi].w.replace(/[^а-яёa-z0-9]/gi, '').toLowerCase();
+  const activePos = cap.wi.indexOf(activeWi);
+  const step = size * 1.20;
   const y0 = 1605 - (lines.length - 1) * step * 0.5;
+  outG.lineWidth = Math.max(11, size * 0.25);
+  outG.strokeStyle = 'rgba(20,16,14,0.97)';
+  let tokenIdx = 0;
   lines.forEach((line, i) => {
     const yy = y0 + i * step;
     const tokens = line.split(' ');
     const widths = tokens.map(t => outG.measureText(t).width);
     const gap = outG.measureText(' ').width;
     let x = W / 2 - (widths.reduce((a, b) => a + b, 0) + gap * (tokens.length - 1)) / 2;
-    for (let j = 0; j < tokens.length; j++) {
-      const tok = tokens[j];
-      const isActive = active && tok.replace(/[^а-яёa-z0-9]/gi, '').toLowerCase() ===
-        active.w.replace(/[^а-яёa-z0-9]/gi, '').toLowerCase();
-      outG.lineWidth = Math.max(10, size * 0.24);
-      outG.strokeStyle = 'rgba(22,18,16,0.96)';
+    tokens.forEach((tok, j) => {
+      const norm = tok.replace(/[^а-яёa-z0-9]/gi, '').toLowerCase();
+      const isActive = (norm && norm === activeWord) || tokenIdx === activePos;
       outG.strokeText(tok, x, yy);
       outG.fillStyle = isActive ? '#ffd76a' : '#fffdf6';
       outG.fillText(tok, x, yy);
       x += widths[j] + gap;
-    }
+      tokenIdx++;
+    });
   });
   outG.restore();
 }
