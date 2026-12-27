@@ -26,7 +26,9 @@ jobs:
           npm ci
           npx playwright-core install --with-deps chromium
       - name: Render 23 QA frames across all shots
-        run: node preview.mjs > preview/audit.log 2>&1
+        run: |
+          mkdir -p preview
+          node preview.mjs > preview/audit.log 2>&1
       - name: Luminance check
         run: python3 qa_check.py
       - uses: actions/upload-artifact@v4
