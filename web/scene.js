@@ -260,7 +260,7 @@ function wordIndex(sec) {
 }
 // Spoken character lines (quoted dialogue in the narration) — ONLY these words animate a mouth.
 const SPOKEN = {
-  romanA: [[28.95, 30.65]],  // «Мы выбрасываем последний хлеб?» (по таймкодам слов)
+  romanA: [[29.10, 30.65]],  // «Мы выбрасываем последний хлеб?» (по таймкодам слов)
   romanB: [[30.82, 32.15]],  // «Может, ещё и вино выльем?»
 };
 function talkAmount(who, sec) {
