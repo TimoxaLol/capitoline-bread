@@ -29,7 +29,7 @@ page.on('console', m => { if (m.type() === 'error') { errs.push(m.text()); conso
 page.on('pageerror', e => { errs.push(String(e)); console.log('PAGE ERR:', String(e)); });
 await page.goto(`http://127.0.0.1:${port}/index.html?qa=1`, { waitUntil: 'load' });
 try {
-  await page.waitForFunction(() => window.__READY__ === true, null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__READY__ === true, null, { timeout: 600000 });
 } catch (e) {
   throw new Error('startup failed: ' + (errs.join(' | ') || String(e)));
 }

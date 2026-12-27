@@ -4,13 +4,13 @@
 // haze/FXAA); fixed per-plan camera framing with smooth continuous dolly, cuts only
 // between plans; physically grounded props and parabolic bread throws.
 import * as THREE from './lib/three.module.js';
-import { makeEnvironment, makeSky } from './roman_base.js';
+import { makeEnvironment, makeSky, rng } from './roman_base.js';
 import { RM } from './roman_materials.js';
 import {
-  MB, grp, place, box, cyl, sph, cone,
+  MB, grp, place, box, cyl, sph, cone, pipe,
 } from './roman_helpers.js';
 import {
-  mkGround, mkFlagstoneFloor, mkFortWall, mkTorch, mkTower, mkLoaf, mkBrokenLoaf,
+  D6, ICO, mkGround, mkFlagstoneFloor, mkFortWall, mkTorch, mkTower, mkLoaf, mkBrokenLoaf,
   mkCrumbScatter, mkAmphora, mkSack, mkBasket, mkCrate, mkTable, mkShelf,
   mkGranaryRoom, mkTent, mkCampFire, mkRam, mkShield, mkSpear, mkBanner, mkDistantRome,
 } from './roman_assets.js';

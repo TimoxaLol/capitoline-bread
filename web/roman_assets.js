@@ -7,8 +7,8 @@ import { RM } from './roman_materials.js';
 import { MB, grp, place, box, cyl, sph, torus, pipe, cone, lathe, flagstones } from './roman_helpers.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
-const D6 = new THREE.DodecahedronGeometry(1, 0);
-const ICO = new THREE.IcosahedronGeometry(1, 0);
+export const D6 = new THREE.DodecahedronGeometry(1, 0);
+export const ICO = new THREE.IcosahedronGeometry(1, 0);
 
 function instanced(geo, mat, items) {
   const im = new THREE.InstancedMesh(geo, mat, items.length);
