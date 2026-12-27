@@ -55,11 +55,13 @@ const encArgs = MODE === 'crf'
   : ['-c:v', 'libx264', '-b:v', MODE === 'low' ? '1200k' : '28000k', '-maxrate', MODE === 'low' ? '1400k' : '31000k', '-bufsize', '56000k', '-preset', 'medium'];
 const ff = spawn('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-r', '30', '-i', '-',
   ...encArgs, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
-const canvas = page.locator('#c');
 const t0 = Date.now();
 for (let f = START; f < END; f++) {
-  await page.evaluate(n => window.renderFrame(n), f);
-  const buf = await canvas.screenshot({ type: 'jpeg', quality: 95 });
+  const data = await page.evaluate(async n => {
+    await window.renderFrame(n);
+    return document.getElementById('c').toDataURL('image/jpeg', 0.95);
+  }, f);
+  const buf = Buffer.from(data.split(',')[1], 'base64'); // exact canvas readback, never a stale compositor frame
   if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
   if ((f - START) % 25 === 0) console.log(`frame ${f}/${END} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }

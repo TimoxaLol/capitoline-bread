@@ -385,7 +385,7 @@ export function mkShelf(w = 2.4, h = 2.2, d = 0.48) {
   return g;
 }
 
-export function mkGranaryRoom(w = 7.6, d = 6.4, h = 3.5) {
+export function mkGranaryRoom(w = 7.6, d = 6.4, h = 3.5, empty = false) {
   const g = grp();
   // solid shell + individual flagstone paving
   g.add(place(box(w + 0.4, 0.24, d + 0.4, RM.stoneDark), 0, -0.12, 0));
@@ -413,18 +413,84 @@ export function mkGranaryRoom(w = 7.6, d = 6.4, h = 3.5) {
   }
   g.add(place(mkTorch(), -1.9, 2.25, -d / 2 + 0.34, -0.15, 0, 0));
   g.add(place(mkTorch(),  1.9, 2.25, -d / 2 + 0.34, -0.15, 0, 0));
-  // spilled grain & straw on the floor
-  const r = rng(88), grains = [], strawBits = [];
-  for (let i = 0; i < 240; i++) {
-    const x = (r() - 0.5) * (w - 0.9), z = (r() - 0.5) * (d - 0.9), gsz = 0.010 + r() * 0.010;
-    grains.push([[x, 0.065, z], [r() * 3, r() * 3, r() * 3], [gsz, gsz * 0.6, gsz]]);
+  // Spilled grain & straw: rich scatter when stores are nearly gone, almost none
+  // in the final «пустой амбар» shot (only the sparse chaff added by the caller).
+  if (!empty) {
+    const r = rng(88), grains = [], strawBits = [];
+    for (let i = 0; i < 240; i++) {
+      const x = (r() - 0.5) * (w - 0.9), z = (r() - 0.5) * (d - 0.9), gsz = 0.010 + r() * 0.010;
+      grains.push([[x, 0.065, z], [r() * 3, r() * 3, r() * 3], [gsz, gsz * 0.6, gsz]]);
+    }
+    for (let i = 0; i < 90; i++) {
+      const x = (r() - 0.5) * (w - 0.8), z = (r() - 0.5) * (d - 0.8);
+      strawBits.push([[x, 0.07, z], [0, r() * 7, (r() - 0.5) * 0.4], [0.008, 0.008, 0.16 + r() * 0.16]]);
+    }
+    g.add(instanced(ICO, RM.straw, grains));
+    g.add(instanced(new THREE.BoxGeometry(1, 1, 1), RM.straw, strawBits));
   }
-  for (let i = 0; i < 90; i++) {
-    const x = (r() - 0.5) * (w - 0.8), z = (r() - 0.5) * (d - 0.8);
-    strawBits.push([[x, 0.07, z], [0, r() * 7, (r() - 0.5) * 0.4], [0.008, 0.008, 0.16 + r() * 0.16]]);
+  return g;
+}
+
+// ---------- granary props: scraped-empty grain bin, broom, balance, dry chaff ----------
+export function mkGrainBin(w = 1.5, h = 0.55, d = 0.75) {
+  const g = grp();
+  // Heavy mortised oak frame with open slats — visibly empty down to the bare floor.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    g.add(place(box(0.075, h, 0.075, MB.woodDark, 0.008), sx * (w / 2 - 0.04), h / 2, sz * (d / 2 - 0.04)));
+  for (let k = 0; k < 4; k++) {
+    const y = (0.08 + k * 0.135);
+    for (const sz of [-1, 1]) g.add(place(box(w, 0.095, 0.032, k % 2 ? MB.wood : MB.woodDark, 0.006), 0, y, sz * d / 2));
+    for (const sx of [-1, 1]) g.add(place(box(0.032, 0.095, d, k % 2 ? MB.wood : MB.woodDark, 0.006), sx * w / 2, y, 0));
   }
+  for (let k = -1; k <= 1; k++)
+    g.add(place(box(w * 0.29, 0.032, d - 0.08, MB.wood, 0.006), k * w * 0.31, 0.022, 0));
+  for (const sx of [-1, 1]) for (const sy of [0.12, 0.42])
+    g.add(place(box(0.045, 0.055, 0.014, RM.iron), sx * (w / 2 - 0.04), sy, d / 2 + 0.008));
+  return g;
+}
+
+export function mkBroom() {
+  const g = grp();
+  g.add(place(cyl(0.020, 0.024, 1.35, 10, MB.woodDark), 0, 0.68, 0));
+  g.add(place(cyl(0.044, 0.044, 0.07, 12, MB.rope), 0, 0.34, 0));
+  const r = rng(177), bristles = [];
+  for (let i = 0; i < 44; i++) {
+    const a = r() * Math.PI * 2, rad = 0.015 + r() * 0.055;
+    bristles.push([[Math.cos(a) * rad, 0.14 + r() * 0.03, Math.sin(a) * rad],
+      [(r() - 0.5) * 0.12, 0, (r() - 0.5) * 0.12], [0.008, 0.28 + r() * 0.08, 0.008]]);
+  }
+  g.add(instanced(new THREE.BoxGeometry(1, 1, 1), RM.straw, bristles));
+  return g;
+}
+
+export function mkBalance() {
+  const g = grp();
+  g.add(place(cyl(0.15, 0.19, 0.07, 16, RM.bronze), 0, 0.035, 0));
+  g.add(place(cyl(0.030, 0.038, 1.12, 12, RM.bronze), 0, 0.60, 0));
+  g.add(place(sph(0.055, 12, 8, RM.bronze), 0, 1.17, 0));
+  g.add(place(box(0.78, 0.028, 0.028, RM.bronze, 0.005), 0, 1.13, 0, 0, 0, 0.04));
+  for (const sx of [-1, 1]) {
+    const px = sx * 0.38, py = 1.13 + sx * 0.015;
+    g.add(pipe([[px, py, 0], [px - 0.10, py - 0.38, 0]], 0.005, MB.rope, 4));
+    g.add(pipe([[px, py, 0], [px + 0.10, py - 0.38, 0]], 0.005, MB.rope, 4));
+    g.add(place(cyl(0.11, 0.085, 0.035, 14, RM.bronze), px, py - 0.39, 0));
+  }
+  return g;
+}
+
+export function mkChaffPatch(w = 2.4, d = 2.0, seed = 99, count = 60) {
+  const r = rng(seed), grains = [], strawBits = [];
+  for (let i = 0; i < count; i++) {
+    const x = (r() - 0.5) * w, z = (r() - 0.5) * d, sz = 0.006 + r() * 0.008;
+    grains.push([[x, 0.055, z], [r() * 3, r() * 3, r() * 3], [sz, sz * 0.6, sz]]);
+  }
+  for (let i = 0; i < Math.round(count * 0.35); i++) {
+    const x = (r() - 0.5) * w, z = (r() - 0.5) * d;
+    strawBits.push([[x, 0.058, z], [0, r() * 7, (r() - 0.5) * 0.5], [0.006, 0.006, 0.10 + r() * 0.14]]);
+  }
+  const g = grp();
   g.add(instanced(ICO, RM.straw, grains));
-  g.add(instanced(new THREE.BoxGeometry(1, 1, 1), RM.straw, strawBits));
+  if (strawBits.length) g.add(instanced(new THREE.BoxGeometry(1, 1, 1), RM.straw, strawBits));
   return g;
 }
 

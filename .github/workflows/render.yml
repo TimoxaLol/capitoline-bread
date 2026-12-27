@@ -33,6 +33,10 @@ jobs:
           rc=$?
           cat preview/audit.log
           exit $rc
+      - name: Full 2196-frame geometry, physics & script audit
+        run: node audit_full.mjs
+      - name: Constant caption font check
+        run: node capqa.mjs
       - name: Luminance check
         run: python3 qa_check.py
       - name: Word-synced caption check

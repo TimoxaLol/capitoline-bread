@@ -12,9 +12,10 @@ import {
 import {
   D6, ICO, mkGround, mkFlagstoneFloor, mkFortWall, mkTorch, mkTower, mkLoaf, mkBrokenLoaf,
   mkCrumbScatter, mkAmphora, mkSack, mkBasket, mkCrate, mkTable, mkShelf,
-  mkGranaryRoom, mkTent, mkCampFire, mkRam, mkShield, mkSpear, mkBanner, mkDistantRome,
+  mkGranaryRoom, mkGrainBin, mkBroom, mkBalance, mkChaffPatch,
+  mkTent, mkCampFire, mkRam, mkShield, mkSpear, mkBanner, mkDistantRome,
 } from './roman_assets.js';
-import { drawCast, blinkAt } from './toon.js';
+import { drawCast, blinkAt, handPos } from './toon.js';
 import { CAPS } from './captions.js';
 import { WORDS } from './words.js';
 import { makeRig, clamp } from './cinema.js';
@@ -52,35 +53,72 @@ const probes = {
 for (const p of Object.values(probes)) { p.visible = false; scene.add(p); }
 let activeProbe = null;
 
-const hemi = new THREE.HemisphereLight('#b7cbe0', '#6e5a43', 0.95); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffe0b0', 2.0);
+// Lighting: ONE shadow-casting directional light with a tight, per-plan frustum
+// (static within each shot) for crisp small contact shadows, plus unshadowed rim,
+// torch, indoor spot and bounce fills. No post-processing blur of any kind.
+// Keeping a single shadow map is also essential for SwiftShader stability in the cloud.
+const hemi = new THREE.HemisphereLight('#b7cbe0', '#6e5a43', 0.78); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffe0b0', 2.2);
 sun.position.set(7, 12, 8); sun.castShadow = true;
-sun.shadow.mapSize.set(QA ? 512 : 2048, QA ? 512 : 2048);
-sun.shadow.camera.left = -12; sun.shadow.camera.right = 12;
-sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
-sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 45;
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.015;
-sun.shadow.radius = 2.0;
+sun.shadow.mapSize.set(QA ? 1024 : 2048, QA ? 1024 : 2048);
+sun.shadow.camera.left = -7; sun.shadow.camera.right = 7;
+sun.shadow.camera.top = 7; sun.shadow.camera.bottom = -7;
+sun.shadow.camera.near = 0.3; sun.shadow.camera.far = 42;
+sun.shadow.bias = -0.00018; sun.shadow.normalBias = 0.008;
+sun.shadow.radius = 1.0;
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight('#9ec3e8', 0.65); rim.position.set(-8, 7, -6); scene.add(rim);
+const rim = new THREE.DirectionalLight('#9ec3e8', 0.60); rim.position.set(-8, 7, -6); scene.add(rim);
+// Warm indoor torch/window spot — light only, no second shadow map.
+const keySpot = new THREE.SpotLight('#ffc77a', 0, 13, 0.92, 0.42, 1.25);
+scene.add(keySpot, keySpot.target);
+// Warm bounce fill for shadow-side readability (no shadows, no blur).
+const bounce = new THREE.PointLight('#d6a06a', 0.35, 9, 1.7);
+scene.add(bounce);
 scene.fog = null; // no atmospheric haze — clean, crisp render
 
 const LIGHTS = {
-  dusk:  { hemi: 0.85, sun: 2.35, sunCol: '#ffc38a', rim: 0.85, env: 'warm', bg: '#6a5c68', torch: [0, 2.3, -1.1], ti: 2.6 },
-  night: { hemi: 0.68, sun: 1.35, sunCol: '#b7cdeb', rim: 0.95, env: 'night', bg: '#24334a', torch: [0, 2.4, -3.8], ti: 3.0 },
-  dawn:  { hemi: 0.95, sun: 2.65, sunCol: '#ffd7a0', rim: 0.80, env: 'dawn', bg: '#a8908a', torch: [-3.8, 1.1, -1.6], ti: 2.4 },
-  interior: { hemi: 0.72, sun: 1.15, sunCol: '#ffd9a4', rim: 0.55, env: 'warm', bg: '#3a3029', torch: [0, 2.2, -2.7], ti: 2.8 },
+  dusk:  { hemi: 0.68, sun: 2.75, sunCol: '#ffc08a', rim: 0.80, env: 'warm', bg: '#6a5c68',
+    torch: [0, 2.3, -1.1], ti: 2.8, spot: 0, bounce: 0.30 },
+  night: { hemi: 0.52, sun: 1.55, sunCol: '#c3d3ee', rim: 0.90, env: 'night', bg: '#24334a',
+    sunPos: [-4.0, 3.0, 0.8], torch: [0, 2.4, -3.8], ti: 3.2,
+    spot: 20, spotPos: [-1.7, 3.0, -2.8], spotTgt: [0, 0.3, -1.6], bounce: 0.28 },
+  dawn:  { hemi: 0.76, sun: 3.00, sunCol: '#ffd7a0', rim: 0.75, env: 'dawn', bg: '#a8908a',
+    torch: [-3.8, 1.1, -1.6], ti: 2.6, spot: 0, bounce: 0.28 },
+  interior: { hemi: 0.48, sun: 2.30, sunCol: '#ffcf96', rim: 0.45, env: 'warm', bg: '#3a3029',
+    // The key light enters through the left torch/window, casting sharp small shadows
+    // across loaves, crumbs, shelving and stone joints.
+    sunPos: [-2.2, 2.55, -0.8], torch: [0, 2.2, -2.7], ti: 3.0,
+    spot: 26, spotPos: [-1.9, 2.45, -2.65], spotTgt: [0, 0.65, -1.6], bounce: 0.40 },
 };
 // A single shared warm point light (positioned per lighting preset) — keeps the WebGL
 // shader lean and avoids SwiftShader context loss from a dozen simultaneous point lights.
 const torchLight = new THREE.PointLight('#ffb45c', 2.5, 7.0, 1.6);
 scene.add(torchLight);
-function applyLight(preset, sunPos = [7, 12, 8]) {
+function applyLight(preset, focus = [0, 0, -1], extent = 7) {
   const p = LIGHTS[preset] || LIGHTS.dusk;
   hemi.intensity = p.hemi; sun.intensity = p.sun; sun.color.set(p.sunCol);
-  rim.intensity = p.rim; sun.position.set(...sunPos);
+  rim.intensity = p.rim;
+  // Tight shadow frustum centred on the plan's action → small, sharp contact shadows.
+  const tx = focus[0], tz = focus[2];
+  if (p.sunPos) {
+    sun.position.set(tx + p.sunPos[0], p.sunPos[1], tz + p.sunPos[2]);
+    const tgt = p.spotTgt || [tx, 0.65, tz];
+    sun.target.position.set(...tgt); sun.target.updateMatrixWorld();
+  } else {
+    sun.position.set(tx + 7, 12, tz + 8);
+    sun.target.position.set(tx, 0, tz); sun.target.updateMatrixWorld();
+  }
+  const sc = sun.shadow.camera;
+  sc.left = -extent; sc.right = extent; sc.top = extent; sc.bottom = -extent;
+  sc.updateProjectionMatrix();
   torchLight.intensity = p.ti; torchLight.position.set(...p.torch);
-  sun.target.position.set(0, 0, -1); sun.target.updateMatrixWorld();
+  bounce.intensity = p.bounce || 0.3;
+  bounce.position.set(tx - 1.6, 1.7, tz + 1.4);
+  keySpot.intensity = p.spot || 0;
+  if (p.spot) {
+    keySpot.position.set(...p.spotPos);
+    keySpot.target.position.set(...p.spotTgt); keySpot.target.updateMatrixWorld();
+  }
   scene.background = skies[preset] || skies.dusk;
   if (activeProbe) activeProbe.visible = false;
   activeProbe = probes[p.env];
@@ -89,26 +127,29 @@ function applyLight(preset, sunPos = [7, 12, 8]) {
 
 // ---------- 3D sets ----------
 const sets = {};
-function loafOn(x, y, z, s = 1, ry = 0) { return place(mkLoaf(s), x, y + 0.145 * s, z, 0, ry, 0); }
+// Exact bottom of the hearth-baked loaf geometry (mkLoaf): rests flush on its support.
+const LOAF_BOTTOM = 0.101;
+function loafOn(x, y, z, s = 1, ry = 0) { return place(mkLoaf(s), x, y + LOAF_BOTTOM * s, z, 0, ry, 0); }
 function amphoraOn(x, y, z, s = 1, wine = false) { return place(mkAmphora(s, wine), x, y, z); }
 
 function buildWallTop() {
   const g = grp();
-  // solid walkway + descending outer wall face + rear wall (camera always inside)
-  g.add(place(box(12, 0.30, 4.5, RM.stoneDark), 0, -0.15, 0.65));
-  g.add(place(mkFlagstoneFloor(11.6, 4.2, 71, 0.72), 0, 0.01, 0.65));
-  g.add(place(box(12, 3.6, 0.85, RM.stoneDark), 0, -1.80, -1.65));
+  // solid walkway + descending outer wall face + rear wall (camera always inside).
+  // Parapet sits 1.95 m ahead of centre so thrown loaves have room to rise over merlons.
+  g.add(place(box(12, 0.30, 5.0, RM.stoneDark), 0, -0.15, 0.45));
+  g.add(place(mkFlagstoneFloor(11.6, 4.7, 71, 0.72), 0, 0.01, 0.45));
+  g.add(place(box(12, 3.6, 0.85, RM.stoneDark), 0, -1.80, -2.10));
   g.add(place(box(12, 3.4, 0.45, RM.stone), 0, 1.70, 3.15));
-  // front parapet (z=-1.55) with beveled merlons, capstones & marble cornice
-  g.add(place(box(12, 1.15, 0.62, RM.stone, 0.015), 0, 0.575, -1.48));
-  g.add(place(box(12.1, 0.12, 0.74, RM.marble, 0.012), 0, 1.18, -1.48));
+  // front parapet (z=-1.95) with beveled merlons, capstones & marble cornice
+  g.add(place(box(12, 1.15, 0.62, RM.stone, 0.015), 0, 0.575, -1.95));
+  g.add(place(box(12.1, 0.12, 0.74, RM.marble, 0.012), 0, 1.18, -1.95));
   for (let x = -5.2; x <= 5.2; x += 1.3) {
-    g.add(place(box(0.80, 0.62, 0.64, RM.stone, 0.02), x, 1.54, -1.48));
-    g.add(place(box(0.90, 0.10, 0.72, RM.stoneStep, 0.012), x, 1.90, -1.48));
-    g.add(place(box(0.08, 0.34, 0.04, MB.darkVoid), x, 1.52, -1.81));
+    g.add(place(box(0.80, 0.62, 0.64, RM.stone, 0.02), x, 1.54, -1.95));
+    g.add(place(box(0.90, 0.10, 0.72, RM.stoneStep, 0.012), x, 1.90, -1.95));
+    g.add(place(box(0.08, 0.34, 0.04, MB.darkVoid), x, 1.52, -2.28));
   }
-  g.add(place(mkTower(1.15, 5.4), -5.4, -0.15, -1.65));
-  g.add(place(mkTower(1.15, 5.4),  5.4, -0.15, -1.65));
+  g.add(place(mkTower(1.15, 5.4), -5.4, -0.15, -2.10));
+  g.add(place(mkTower(1.15, 5.4),  5.4, -0.15, -2.10));
   g.add(place(mkBanner('SPQR', RM.bannerRed), -3.5, 0, 0.15, 0, 0.18, 0));
   g.add(place(mkBanner('X', RM.bannerRed), 3.5, 0, 0.15, 0, -0.18, 0));
   g.add(place(mkTorch(), -2.2, 1.7, -1.10, -0.25, 0, 0));
@@ -167,30 +208,50 @@ function buildGranary() {
   const g = mkGranaryRoom(7.6, 6.4, 3.5);
   g.add(place(mkShelf(2.5, 2.2, 0.48), -2.25, 0.02, -2.85));
   g.add(place(mkShelf(2.5, 2.2, 0.48),  2.25, 0.02, -2.85));
-  // sparse shelf stock: amphorae, sacks, a basket — the stores are nearly gone
+  // Stores are nearly gone: a few empty amphorae, one empty basket, two limp sacks.
   const items = [
-    [-3.1, 0.24, -2.85, 0.85], [-2.2, 0.24, -2.85, 0.80],
-    [1.55, 0.24, -2.85, 0.85], [2.90, 0.88, -2.85, 0.75],
+    [-3.05, 0.24, -2.85, 0.80], [2.95, 0.88, -2.85, 0.72],
   ];
   for (const [x, y, z, s] of items) g.add(amphoraOn(x, y, z, s));
-  g.add(place(mkSack(0.72), -1.55, 0.90, -2.85, 0, 0.3, 0));
-  g.add(place(mkSack(0.85), -3.2, 0.02, 1.65, 0, 0.4, 0));
-  g.add(place(mkSack(0.80), -2.35, 0.02, 2.05, 0, -0.3, 0));
-  g.add(place(mkBasket(0.82, false), 2.95, 0.90, -2.85));
-  // central oak table with the last loaves, broken half & bronze goblet
+  g.add(place(mkAmphora(0.78, false), -2.15, 0.47, -2.75, Math.PI / 2, 0.35, 0));
+  g.add(place(mkBasket(0.78, false), 2.95, 0.88, -2.85));
+  g.add(place(mkSack(0.68), -3.15, 0.02, 1.55, 0, 0.4, 0));
+  // Central oak table with literally the last loaf, a broken half & a bronze goblet.
   g.add(place(mkTable(1.9, 0.88, 0.78), 0, 0.02, -2.00));
-  g.add(loafOn(-0.40, 0.80, -2.02, 1.0, 0.3));
-  g.add(loafOn(0.32, 0.80, -1.92, 0.95, -0.8));
-  g.add(place(mkBrokenLoaf(0.95), -0.02, 0.93, -1.88, 0, 0.5, 0));
+  g.add(loafOn(-0.28, 0.80, -2.02, 0.95, 0.3));
+  g.add(place(mkBrokenLoaf(0.88), 0.26, 0.89, -1.90, 0, 0.5, 0));
   g.add(place(cyl(0.045, 0.035, 0.14, 12, RM.bronze), 0.70, 0.87, -2.10));
-  g.add(place(mkCrumbScatter(0.7, 33, 12), 0.0, 0.065, -1.98));
-  // empty grain bins, measuring balance & stacked crates along right wall
-  g.add(place(box(1.5, 0.55, 0.75, MB.woodDark, 0.02), 3.05, 0.29, 0.90));
-  for (let k = 0; k < 4; k++) g.add(place(box(1.4, 0.035, 0.14, MB.wood, 0.005), 3.05, 0.59, 0.62 + k * 0.18));
+  g.add(place(mkCrumbScatter(0.75, 33, 18), 0.0, 0.065, -1.98));
+  // Scraped-empty grain bins, measuring balance, empty crate & broom.
+  g.add(place(mkGrainBin(1.5, 0.55, 0.75), 3.05, 0.02, 0.90));
   g.add(place(mkCrate(0.85, false), 3.0, 0.02, -0.55, 0, -0.2, 0));
-  g.add(place(cyl(0.025, 0.025, 1.05, 8, RM.iron), -3.35, 0.55, -0.4));
-  g.add(place(box(0.72, 0.03, 0.03, RM.iron), -3.35, 1.06, -0.4));
-  for (const sx of [-1, 1]) g.add(pipe([[0, 1.04, 0], [0, 0.78, 0]], 0.006, MB.rope, 4).translateX(-3.35 + sx * 0.34));
+  g.add(place(mkBroom(), -3.35, 0.02, -0.40, 0, 0.25, 0));
+  g.add(place(mkBalance(), -3.05, 0.02, 1.10, 0, 0.4, 0));
+  return g;
+}
+
+// Final shot: «а в городе — пустой амбар» — zero bread, bare shelves, emptied bins,
+// discarded chaff and overturned vessels. Every object is grounded with small shadows.
+function buildEmptyGranary() {
+  const g = mkGranaryRoom(7.6, 6.4, 3.5, true);
+  g.add(place(mkShelf(2.5, 2.2, 0.48), -2.25, 0.02, -2.85));
+  g.add(place(mkShelf(2.5, 2.2, 0.48),  2.25, 0.02, -2.85));
+  // Bare shelves: only empty, tipped vessels and a collapsed empty basket.
+  g.add(place(mkAmphora(0.80, false), -3.00, 0.49, -2.80, Math.PI / 2, 0.45, 0));
+  g.add(place(mkAmphora(0.72, false),  2.85, 0.47, -2.75, Math.PI / 2, -0.9, 0.2));
+  g.add(place(mkBasket(0.78, false),   1.45, 0.54, -2.85, Math.PI * 0.47, 0.2, 0));
+  // Empty table: only crumbs and a bronze goblet — zero loaves.
+  g.add(place(mkTable(1.9, 0.88, 0.78), 0, 0.02, -2.00));
+  g.add(place(mkCrumbScatter(0.9, 91, 22), 0.0, 0.065, -1.98));
+  g.add(place(cyl(0.045, 0.035, 0.14, 12, RM.bronze), 0.70, 0.87, -2.10));
+  // Emptied grain bins with open slats, a tipped empty sack, broom & balance.
+  g.add(place(mkGrainBin(1.5, 0.55, 0.75), 3.05, 0.02, 0.90));
+  g.add(place(mkGrainBin(1.1, 0.42, 0.60), -3.05, 0.02, 1.55, 0, 0.2, 0));
+  g.add(place(mkSack(0.72), -2.25, 0.27, 1.80, Math.PI / 2.2, -0.3, 0));
+  g.add(place(mkBroom(), -3.35, 0.02, -0.40, 0, 0.25, 0));
+  g.add(place(mkBalance(), -2.90, 0.02, -0.45, 0, -0.3, 0));
+  // Only sparse straw and dust left on the flagstones (no grain piles).
+  g.add(place(mkChaffPatch(2.6, 2.2, 99, 70), 0.2, 0.065, 0.5));
   return g;
 }
 
@@ -247,6 +308,7 @@ function buildGate() {
 sets.wallTop = buildWallTop();
 sets.rampartWide = buildRampartWide();
 sets.granary = buildGranary();
+sets.emptyGranary = buildEmptyGranary();
 sets.camp = buildCamp();
 sets.gate = buildGate();
 for (const s of Object.values(sets)) scene.add(s);
@@ -289,7 +351,7 @@ function wordIndex(sec) {
 }
 // Spoken character lines (quoted dialogue in the narration) — ONLY these words animate a mouth.
 const SPOKEN = {
-  romanA: [[29.10, 30.65]],  // «Мы выбрасываем последний хлеб?» (по таймкодам слов)
+  romanA: [[28.95, 30.66]],  // «Мы выбрасываем последний хлеб?» (по таймкодам слов)
   romanB: [[30.82, 32.15]],  // «Может, ещё и вино выльем?»
 };
 function talkAmount(who, sec) {
@@ -374,7 +436,7 @@ function placeActors(shot, sec, f, camPos) {
     const wp = actor.getWorldPosition(tmpV);
     actor.rotation.y = Math.atan2(camPos.x - wp.x, camPos.z - wp.z);
     actor.updateMatrixWorld(true);
-    if (st.prop) {
+    if (st.prop && !(st.prop === 'loaf' && heldLoafSuppressed(c.who, sec))) {
       const h = hands[st.propSide === 'L' ? 'L' : 'R'];
       const map = {
         loaf: () => mkLoaf(0.72),
@@ -397,21 +459,53 @@ function placeActors(shot, sec, f, camPos) {
 }
 
 // ---------- deterministic rigid-body bread physics (flight, bounce, roll, impact FX) ----------
-// Each throw: [set, tLaunch, launch[x,y,z], firstImpact[x,y,z], flightSec, spinSeed]
-// Analytic closed-form solution → identical on every frame/render machine, no integration drift.
+// Each throw starts AT the throwing actor's drawn hand (or on the wall walkway for
+// off-screen Roman throws) and uses an analytic ballistic arc with a vertical launch
+// speed high enough to clear the battlement merlons by >0.2 m — never through a wall.
+// Closed-form solution → identical on every frame/render machine, no integration drift.
 const GRAV = 9.81;
 const THROWS = [
-  ['wallTop', 1.95, [-0.75, 1.35, -1.35], [-1.20, -3.40, -7.20], 1.25, 1],
-  ['wallTop', 3.05, [ 0.75, 1.35, -1.35], [ 1.10, -3.40, -7.80], 1.30, 2],
-  ['wallTop', 22.35, [-0.75, 1.35, -1.35], [-1.40, -3.40, -6.90], 1.20, 3],
-  ['wallTop', 23.70, [ 0.75, 1.35, -1.35], [ 0.90, -3.40, -7.40], 1.20, 4],
-  ['wallTop', 25.10, [-0.75, 1.35, -1.35], [-0.20, -3.40, -7.00], 1.25, 5],
-  ['wallTop', 26.10, [ 0.75, 1.35, -1.35], [ 1.55, -3.40, -7.60], 1.22, 6],
-  ['camp', 37.80, [0.0, 4.60, -7.0], [ 0.90, 0.15, -3.00], 1.15, 7],
-  ['camp', 39.60, [0.0, 4.60, -7.0], [-1.40, 0.15, -2.70], 1.15, 8],
-  ['camp', 41.20, [0.0, 4.60, -7.0], [ 2.20, 0.15, -4.00], 1.20, 9],
-  ['camp', 43.55, [0.0, 4.60, -7.0], [-0.60, 0.15, -3.60], 1.18, 10],
+  { set: 'wallTop', t0: 1.95, who: 'romanA', side: 'R', vy: 9.0, b: [-1.20, -3.449, -7.20], seed: 1 },
+  { set: 'wallTop', t0: 3.05, who: 'romanB', side: 'L', vy: 9.0, b: [ 1.10, -3.449, -7.80], seed: 2 },
+  { set: 'wallTop', t0: 22.35, who: 'romanA', side: 'R', vy: 9.0, b: [-1.40, -3.449, -6.90], seed: 3 },
+  { set: 'wallTop', t0: 23.70, who: 'romanB', side: 'L', vy: 9.0, b: [ 0.90, -3.449, -7.40], seed: 4 },
+  { set: 'wallTop', t0: 25.10, who: 'romanA', side: 'R', vy: 9.0, b: [-0.20, -3.449, -7.00], seed: 5 },
+  { set: 'wallTop', t0: 26.10, who: 'romanB', side: 'L', vy: 9.0, b: [ 1.55, -3.449, -7.60], seed: 6 },
+  // Loaves arrive from the Roman rampart (walkway top y=4.62) into clear ground
+  // in the Gaul camp — never landing on or rolling through existing loaves/props.
+  { set: 'camp', t0: 37.80, a: [0.0, 4.78, -7.00], vy: 2.0, b: [-0.30, 0.101, -1.95], seed: 7 },
+  { set: 'camp', t0: 39.60, a: [0.0, 4.78, -7.00], vy: 2.0, b: [ 1.60, 0.101, -2.10], seed: 8 },
+  { set: 'camp', t0: 41.20, a: [0.0, 4.78, -7.00], vy: 2.0, b: [ 0.50, 0.101, -3.70], seed: 9 },
+  { set: 'camp', t0: 43.55, a: [0.0, 4.78, -7.00], vy: 2.0, b: [-1.50, 0.101, -4.20], seed: 10 },
 ];
+// Exact hand position of a thrown loaf at its launch frame, matching placeActors().
+function handLaunch(th) {
+  const f = Math.round(th.t0 * FPS), sec = f / FPS;
+  const shot = rig.shotFor(f);
+  const c = shot.cast.find(x => x.who === th.who);
+  if (!c) throw new Error(`throw ${th.t0} has no actor ${th.who} in ${shot.set}`);
+  const saved = { fov: camera.fov, p: camera.position.clone(), q: camera.quaternion.clone() };
+  rig.apply(f); applyFixed(shot);
+  const camPos = camera.position.clone();
+  camera.fov = saved.fov; camera.position.copy(saved.p); camera.quaternion.copy(saved.q);
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+  const st = actorState(c, sec, wordIndex(sec), f);
+  const [hx, hz] = handPos(st.pose, th.side === 'L' ? -1 : 1, f, st.walk, 0, st.wavePhase);
+  const sc = fix[rig.shots.indexOf(shot)].scale;
+  const lx = sc * hx * 620 * (ACTOR_W / 900), ly = sc * (1000 - (992 - hz * 620)) * (ACTOR_H / 1000);
+  const yaw = Math.atan2(camPos.x - c.pos[0], camPos.z - c.pos[2]);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  th.a = [c.pos[0] + cy * lx + sy * 0.06 * sc, c.pos[1] + ly, c.pos[2] - sy * lx + cy * 0.06 * sc];
+}
+function initThrows() {
+  for (const th of THROWS) {
+    if (!th.a) handLaunch(th);
+    th.dur = (th.vy + Math.sqrt(th.vy * th.vy + 2 * GRAV * (th.a[1] - th.b[1]))) / GRAV;
+  }
+}
+function heldLoafSuppressed(who, sec) {
+  return THROWS.some(th => th.who === who && sec >= th.t0 - 0.03 && sec < th.t0 + 0.65);
+}
 const DUST_MAT = new THREE.MeshBasicMaterial({ color: '#c8ab7e', transparent: true, opacity: 0.42, depthWrite: false });
 const flying = {};
 const m4tmp = new THREE.Matrix4(), qtmp = new THREE.Quaternion(), etmp = new THREE.Euler(), sctmp = new THREE.Vector3();
@@ -479,9 +573,8 @@ function updateImpactFX(fx, elapsed, groundY) {
 function throwPose(th, sec) {
   const t = sec - th.t0;
   if (t < 0) return null;
-  const [ax, ay, az] = th.a, [bx, by, bz] = th.b, dur = th.dur;
+  const [ax, ay, az] = th.a, [bx, by, bz] = th.b, dur = th.dur, vy = th.vy;
   const vx = (bx - ax) / dur, vz = (bz - az) / dur;
-  const vy = (by - ay + 0.5 * GRAV * dur * dur) / dur;
   const wx = 3.6 + th.seed * 0.25, wy = 1.7 + th.seed * 0.11, wz = 2.7 + th.seed * 0.17;
   if (t <= dur) {
     return { pos: [ax + vx * t, ay + vy * t - 0.5 * GRAV * t * t, az + vz * t],
@@ -492,7 +585,8 @@ function throwPose(th, sec) {
   const restRot = [0, wy * dur + th.seed + 0.4, 0];
   let spin = 1.0;
   for (let k = 0; k < 3; k++) {
-    const dt = 2 * up / GRAV, fr = [0.66, 0.60, 0.52][k];
+    // Dense hearth bread loses most horizontal speed on dirt impact (no rubber bounces).
+    const dt = 2 * up / GRAV, fr = [0.34, 0.30, 0.26][k];
     if (rem < dt) {
       const u = rem / dt;
       return { pos: [x + hx * fr * rem, by + up * rem - 0.5 * GRAV * rem * rem, z + hz * fr * rem],
@@ -505,7 +599,7 @@ function throwPose(th, sec) {
     hx *= fr * 0.78; hz *= fr * 0.78;
     up *= [0.48, 0.42][k]; spin *= 0.45;
   }
-  const speed = Math.hypot(hx, hz), mu = 0.62, tStop = speed / (mu * GRAV);
+  const speed = Math.hypot(hx, hz), mu = 1.35, tStop = speed / (mu * GRAV);
   const u = Math.min(1, rem / Math.max(0.001, tStop));
   const dist = speed * tStop * (u - 0.5 * u * u);
   if (speed > 0.001) { x += hx / speed * dist; z += hz / speed * dist; }
@@ -514,22 +608,22 @@ function throwPose(th, sec) {
 function updateThrows(sec) {
   for (const key of setNames) {
     if (!flying[key]) {
-      flying[key] = THROWS.filter(t => t[0] === key).map(([set, t0, a, b, dur, seed]) => {
+      flying[key] = THROWS.filter(t => t.set === key).map(th => {
         const o = mkLoaf(1.0);
         o.visible = false;
         o.userData.isProp = true;
-        const fx = makeImpactFX(sets[key], seed * 131 + 7);
+        const fx = makeImpactFX(sets[key], th.seed * 131 + 7);
         sets[key].add(o);
-        return { o, fx, t0, a, b, dur, seed };
+        return { ...th, o, fx };
       });
     }
     for (const th of flying[key]) {
       const p = throwPose(th, sec);
-      if (!p) { th.o.visible = false; continue; }
+      if (!p) { th.o.visible = false; th.fx.dust.visible = false; th.fx.crumbs.visible = false; continue; }
       th.o.visible = true;
       th.o.position.set(...p.pos);
       th.o.rotation.set(...p.rot);
-      updateImpactFX(th.fx, sec - (th.t0 + th.dur), th.b[1] - 0.14);
+      updateImpactFX(th.fx, sec - (th.t0 + th.dur), th.b[1] - LOAF_BOTTOM);
     }
   }
 }
@@ -605,10 +699,15 @@ const SHOTS = [
   { s: 2055, e: 2121, set: 'gate', light: 'night', fov: 66,
     cam: [0.35, 1.05, 1.35], look: [0.55, 0.30, -1.75], bounds: [-0.8, 1.8, 0.85, 2.0, 0.6, 2.2],
     cast: [] },
-  { s: 2121, e: TOTAL, set: 'granary', light: 'interior', fov: 72,
-    cam: [0.0, 1.55, 2.50], look: [0.0, 0.95, -1.70], bounds: [-2.5, 2.5, 1.0, 2.4, 2.0, 2.85],
-    cast: [] },
+  { s: 2121, e: TOTAL, set: 'emptyGranary', light: 'interior', fov: 78,
+    cam: [0.0, 1.60, 2.55], look: [0.0, 1.05, -2.20], bounds: [-2.5, 2.5, 1.0, 2.4, 2.0, 2.85],
+    shadowExtent: 6.0, cast: [] },
 ];
+// Static shadow frustum per plan: tight around the action so small shadows stay crisp.
+for (const s of SHOTS) {
+  if (!s.shadowExtent) s.shadowExtent = s.set === 'wallTop' ? 5.5
+    : (s.set === 'granary' || s.set === 'emptyGranary' || s.set === 'gate') ? 6.0 : 9.5;
+}
 
 // ---------- camera rig: fixed framing per plan, smooth continuous dolly ----------
 const rig = makeRig(camera, SHOTS);
@@ -666,6 +765,7 @@ function prepareShots() {
   camera.fov = 70; camera.updateProjectionMatrix();
 }
 prepareShots();
+initThrows();
 
 function applyFixed(shot) {
   const f = fix[rig.shots.indexOf(shot)];
@@ -697,47 +797,45 @@ function findCaption(f) {
   }
   return null;
 }
+// Constant Montserrat Black face, constant font size and constant outline ratio on
+// EVERY caption. If a line is too wide, the whole caption (glyphs AND outline) is
+// scaled uniformly — never changes typeface, weight or relative black-outline thickness.
+// No drop shadow / blur / gradient, so the subtitle band stays crisp and rock-steady.
+const CAP_SIZE = 88;
+const CAP_STROKE = CAP_SIZE * 0.17;
+const CAP_FONT = `900 ${CAP_SIZE}px Montserrat, "Arial Black", sans-serif`;
 function drawCaption(f) {
   const cap = findCaption(f);
   if (!cap) return;
   const sec = f / FPS;
   const tokens0 = cap.text.split(' ');
   if (tokens0.length !== cap.wi.length) return; // fail cleanly rather than mis-highlight
-  const FONT = 'Montserrat, "Arial Black", sans-serif';
-  const maxW = W * 0.88;
-  let size = 92;
-  const setFont = () => { outG.font = `900 ${size}px ${FONT}`; };
-  const wrap = (toks) => {
-    const lines = [[]];
-    for (let i = 0; i < toks.length; i++) {
-      const line = lines[lines.length - 1];
-      const trial = line.concat(toks[i]);
-      const txt = trial.map(t => t.t).join(' ');
-      if (line.length && outG.measureText(txt).width > maxW) lines.push([toks[i]]);
-      else lines[lines.length - 1] = trial;
-    }
-    return lines;
-  };
+  const maxW = W * 0.90;
+  outG.font = CAP_FONT;
   const tokObjs = tokens0.map((t, i) => ({ t, wi: cap.wi[i] }));
-  setFont();
-  let lines = wrap(tokObjs);
-  const fits = () => lines.length <= 2 && lines.every(l => outG.measureText(l.map(x => x.t).join(' ')).width <= maxW);
-  while (!fits() && size > 42) { size -= 2; setFont(); lines = wrap(tokObjs); }
-  // Deterministic Ricks-Clips pop-in (no wall-clock, no randomness).
-  const age = f - cap.start;
-  const pop = age < 5 ? 0.84 + 0.16 * (1 - Math.pow(1 - age / 5, 3)) : 1;
+  const lines = [[]];
+  for (const tok of tokObjs) {
+    const line = lines[lines.length - 1];
+    const trial = line.concat(tok);
+    const txt = trial.map(t => t.t).join(' ');
+    if (line.length && outG.measureText(txt).width > maxW) lines.push([tok]);
+    else lines[lines.length - 1] = trial;
+  }
+  const lineW = (line) => outG.measureText(line.map(x => x.t).join(' ')).width;
+  // One uniform scale factor for the entire caption block (1.0 for nearly all captions).
+  const fit = Math.min(1, maxW / Math.max(...lines.map(lineW)));
   outG.save();
   outG.globalAlpha = 1;
+  outG.shadowColor = 'rgba(0,0,0,0)'; outG.shadowBlur = 0;
+  outG.shadowOffsetX = 0; outG.shadowOffsetY = 0;
   outG.translate(W / 2, 1595);
-  outG.scale(pop, pop);
+  outG.scale(fit, fit);
   outG.textAlign = 'left'; outG.textBaseline = 'middle';
   outG.lineJoin = 'round'; outG.miterLimit = 2;
-  const step = size * 1.18;
+  const step = CAP_SIZE * 1.18;
   const y0 = -(lines.length - 1) * step * 0.5;
-  outG.lineWidth = Math.max(12, size * 0.18);
-  outG.strokeStyle = 'rgba(14,12,10,0.98)';
-  outG.shadowColor = 'rgba(0,0,0,0.55)';
-  outG.shadowBlur = 0; outG.shadowOffsetX = 0; outG.shadowOffsetY = Math.max(4, size * 0.06);
+  outG.lineWidth = CAP_STROKE;
+  outG.strokeStyle = '#0e0c0a';
   lines.forEach((line, li) => {
     const yy = y0 + li * step;
     const widths = line.map(x => outG.measureText(x.t).width);
@@ -748,10 +846,8 @@ function drawCaption(f) {
       const w = WORDS[tok.wi];
       const active = sec >= w.s && sec <= w.e + 0.02;
       outG.strokeText(tok.t, x, yy);
-      outG.shadowColor = 'rgba(0,0,0,0)';
       outG.fillStyle = active ? '#ffd76a' : '#fffdf6';
       outG.fillText(tok.t, x, yy);
-      outG.shadowColor = 'rgba(0,0,0,0.55)';
       x += widths[ti] + gap;
     });
   });
@@ -832,6 +928,33 @@ function audit(shot, sec) {
         issues.push(`sprite-cropped ${c.who} ${tmpCorner.x.toFixed(2)},${tmpCorner.y.toFixed(2)}`);
     }
   }
+  // Thrown loaves: swept analytic trajectory must never pass through a wall/prop solid.
+  for (const th of THROWS) {
+    if (th.set !== shot.set) continue;
+    const p = throwPose(th, sec);
+    if (!p || sec > th.t0 + th.dur + 0.45) continue;
+    const b = new THREE.Box3(
+      new THREE.Vector3(p.pos[0] - 0.26, p.pos[1] - 0.11, p.pos[2] - 0.16),
+      new THREE.Vector3(p.pos[0] + 0.26, p.pos[1] + 0.11, p.pos[2] + 0.16),
+    );
+    for (const { b: sb, c: sc } of solids) {
+      // Ignore flat ground / flagstones and sub-12cm debris (crumbs, straw, pebbles).
+      if (sb.max.y <= 0.08 || (sc.x < 0.12 && sc.y < 0.12 && sc.z < 0.12)) continue;
+      const ix = Math.min(b.max.x, sb.max.x) - Math.max(b.min.x, sb.min.x);
+      const iy = Math.min(b.max.y, sb.max.y) - Math.max(b.min.y, sb.min.y);
+      const iz = Math.min(b.max.z, sb.max.z) - Math.max(b.min.z, sb.min.z);
+      if (ix > 0.025 && iy > 0.025 && iz > 0.025) {
+        issues.push(`loaf-through-solid t=${sec.toFixed(2)} solid@${sc.toArray().map(v => v.toFixed(2)).join(',')} loaf@${p.pos.map(v => v.toFixed(2)).join(',')}`);
+        break;
+      }
+    }
+  }
+  // Script fidelity: the final shot is «пустой амбар» — no bread may be visible there.
+  if (shot.set === 'emptyGranary') {
+    let bread = 0;
+    sets.emptyGranary.traverse(o => { if (o.isMesh && o.visible && o.material === RM.bread) bread++; });
+    if (bread) issues.push(`empty-granary-has-${bread}-bread`);
+  }
   return issues;
 }
 
@@ -842,13 +965,14 @@ window.renderFrame = async function (f) {
   const { s } = rig.apply(frameNo);
   applyFixed(s);
   showOnly(s.set);
-  applyLight(s.light || 'dusk', s.sunPos);
+  applyLight(s.light || 'dusk', s.look, s.shadowExtent);
   updateThrows(sec);
   animateFlames(s.set, sec);
   placeActors(s, sec, frameNo, camera.position);
   renderer.setRenderTarget(null);
   renderer.clear(true, true, true);
   renderer.render(scene, camera);
+  outG.clearRect(0, 0, W, H);
   outG.drawImage(glCanvas, 0, 0, W, H);
   drawCaption(frameNo);
   return frameNo;
@@ -860,11 +984,29 @@ window.__AUDIT__ = (f) => {
   rig.apply(f);
   applyFixed(s);
   showOnly(s.set);
-  applyLight(s.light || 'dusk', s.sunPos);
+  applyLight(s.light || 'dusk', s.look, s.shadowExtent);
   updateThrows(sec);
   animateFlames(s.set, sec);
   placeActors(s, sec, f, camera.position);
   return { shot: s.set, frame: f, sec, issues: audit(s, sec) };
 };
-window.__DBG__ = { scene, renderer, camera, sets, CAPS, WORDS, SHOTS, rig, fix, castOverflow };
-document.fonts.ready.then(() => { window.__READY__ = true; });
+window.__DBG__ = { scene, renderer, camera, sets, CAPS, WORDS, SHOTS, rig, fix, castOverflow, THROWS, CAP_SIZE, CAP_STROKE,
+  capFits: () => {
+    outG.font = CAP_FONT;
+    return CAPS.map(c => {
+      const maxW = W * 0.90, lines = [[]];
+      for (let i = 0; i < c.wi.length; i++) {
+        const line = lines[lines.length - 1], trial = line.concat(c.text.split(' ')[i]);
+        if (line.length && outG.measureText(trial.join(' ')).width > maxW) lines.push([trial[trial.length - 1]]);
+        else lines[lines.length - 1] = trial;
+      }
+      return { text: c.text, lines: lines.length, fit: Math.min(1, maxW / Math.max(...lines.map(l => outG.measureText(l.join(' ')).width))) };
+    });
+  },
+  fontLoaded: () => document.fonts.check(`900 ${CAP_SIZE}px Montserrat`, 'Осаждённые римляне') };
+// Explicitly load the exact Black (wght 900) Cyrillic instance before frame 0 so the
+// canvas never falls back to a different font mid-video.
+Promise.all([
+  document.fonts.load(`900 ${CAP_SIZE}px Montserrat`, 'Осаждённые римляне выбрасывали хлеб «Съешь» ёж'),
+  document.fonts.ready,
+]).then(() => { window.__READY__ = true; });
