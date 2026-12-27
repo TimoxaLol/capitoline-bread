@@ -22,7 +22,7 @@ jobs:
           node-version: '22'
       - name: Install ffmpeg and Playwright Chromium
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil
           npm ci
           npx playwright-core install --with-deps chromium
       - name: Render 23 QA frames across all shots
